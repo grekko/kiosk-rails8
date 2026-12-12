@@ -68,6 +68,19 @@ class ClientTest < ActiveSupport::TestCase
     assert_equal 360, @client.outstanding_payment_sum_in_cents
   end
 
+  test "preloaded settlements give the same sums as an unloaded client" do
+    draft_settlement(5)
+    completed_settlement(2)
+    completed_settlement(3).tap { |settlement| settlement.mark_paid! }
+
+    preloaded = Client.includes(settlements: :positions).find(@client.id)
+
+    assert_equal 240, preloaded.outstanding_payment_sum_in_cents
+    assert_equal 360, preloaded.paid_sum_in_cents
+    assert_equal @client.outstanding_payment_sum_in_cents, preloaded.outstanding_payment_sum_in_cents
+    assert_equal @client.paid_sum_in_cents, preloaded.paid_sum_in_cents
+  end
+
   test "a client without settlements owes nothing" do
     assert_equal 0, @client.outstanding_payment_sum_in_cents
   end
