@@ -29,7 +29,8 @@ fi
 
 "$(dirname "$0")/build"
 
-sed -i '' -E "s|^KIOSK_TAG=.*|KIOSK_TAG=$SHA|" "$STACK_ENV"
+sed -i.bak -E "s|^KIOSK_TAG=.*|KIOSK_TAG=$SHA|" "$STACK_ENV"
+rm -f "$STACK_ENV.bak"
 
 git -C "$STACK_REPO" commit -m "Deploy kiosk $SHA" -- "$STACK_ENV_PATH"
 git -C "$STACK_REPO" push
