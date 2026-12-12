@@ -29,8 +29,11 @@ class Client < ApplicationRecord
 
   private
 
+  # Uses the records when `settlements` and their positions are preloaded (Clients index), so a list
+  # costs no query per Client; otherwise asks the database and leaves the association unloaded.
   def settlements_sum_in_cents(state)
-    settlements.includes(:positions).where(aasm_state: state).sum(&:price_in_cents)
+    scope = settlements.loaded? ? settlements.select { it.aasm_state == state.to_s } : settlements.includes(:positions).where(aasm_state: state)
+    scope.sum(&:price_in_cents)
   end
 
   def set_access_uuid
