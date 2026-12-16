@@ -1,6 +1,6 @@
 require "test_helper"
 
-class Api::SettlementPositionsControllerTest < ActionDispatch::IntegrationTest
+class Api::V1::SettlementPositionsControllerTest < ActionDispatch::IntegrationTest
   include ApiHelpers
 
   setup do
@@ -12,7 +12,7 @@ class Api::SettlementPositionsControllerTest < ActionDispatch::IntegrationTest
 
   test "create prices the position from the drink price" do
     with_api_token do
-      post api_settlement_positions_path(@settlement),
+      post api_v1_settlement_positions_path(@settlement),
            params: { position: { drink_id: @drink.id, amount: 2 } },
            headers: api_headers, as: :json
     end
@@ -28,7 +28,7 @@ class Api::SettlementPositionsControllerTest < ActionDispatch::IntegrationTest
     position = @settlement.positions.create!(drink: @drink, amount: 1)
 
     with_api_token do
-      patch api_settlement_position_path(@settlement, position),
+      patch api_v1_settlement_position_path(@settlement, position),
             params: { position: { amount: 5 } },
             headers: api_headers, as: :json
     end
@@ -43,7 +43,7 @@ class Api::SettlementPositionsControllerTest < ActionDispatch::IntegrationTest
     position = @settlement.positions.create!(drink: @drink, amount: 1)
 
     with_api_token do
-      delete api_settlement_position_path(@settlement, position), headers: api_headers
+      delete api_v1_settlement_position_path(@settlement, position), headers: api_headers
     end
 
     assert_response :no_content
@@ -55,7 +55,7 @@ class Api::SettlementPositionsControllerTest < ActionDispatch::IntegrationTest
     position = other.positions.create!(drink: @drink, amount: 1)
 
     with_api_token do
-      delete api_settlement_position_path(@settlement, position), headers: api_headers
+      delete api_v1_settlement_position_path(@settlement, position), headers: api_headers
     end
 
     assert_response :not_found
@@ -67,15 +67,15 @@ class Api::SettlementPositionsControllerTest < ActionDispatch::IntegrationTest
     @settlement.complete!
 
     with_api_token do
-      post api_settlement_positions_path(@settlement), params: { position: { drink_id: @drink.id, amount: 2 } },
+      post api_v1_settlement_positions_path(@settlement), params: { position: { drink_id: @drink.id, amount: 2 } },
                                                       headers: api_headers, as: :json
       assert_refused
 
-      patch api_settlement_position_path(@settlement, position), params: { position: { amount: 5 } },
+      patch api_v1_settlement_position_path(@settlement, position), params: { position: { amount: 5 } },
                                                                  headers: api_headers, as: :json
       assert_refused
 
-      delete api_settlement_position_path(@settlement, position), headers: api_headers
+      delete api_v1_settlement_position_path(@settlement, position), headers: api_headers
       assert_refused
     end
 

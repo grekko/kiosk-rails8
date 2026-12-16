@@ -6,11 +6,7 @@ Tracks Drinks, Orders, Clients and Monthly Reports, Settlements and Payments.
 
 Local settings (`RAILS_MAX_THREADS`, `WEB_CONCURRENCY`) live in the git-ignored `.envrc`, which direnv loads automatically.
 
-Production tokens (`POSTMARK_API_TOKEN`, `SENTRY_DSN`) stay out of it, in the Home's git-ignored `~/scm/grekko.kiosk-rails8/.envrc.production-secrets`, so no shell carries them by accident. Load them only for a deliberate production run, in a subshell:
-
-```bash
-bash -c 'source ~/scm/grekko.kiosk-rails8/.envrc.production-secrets && RAILS_ENV=production bin/rails …'
-```
+Every secret (Postmark token, Sentry DSN, API token, login users) lives in `config/credentials.yml.enc`; production gets only `RAILS_MASTER_KEY` from its stack env.
 
 In development, mail is written to `tmp/mails/` instead of being sent, and Sentry reports only from production.
 
@@ -25,13 +21,13 @@ bin/dev     # start the server (Puma) at http://localhost:3050
 
 The example data goes only into a development database without Drinks. If the server was started before `db:prepare`, the database isn't new any more, so `db:prepare` skips the seeds: run `bin/rails db:seed`.
 
-Development and test have no admin login; only production asks for the basic auth login from the Rails credentials. The JSON API keeps its bearer token in development too.
+The admin UI asks for a login in every environment (ADR 0003). Users come from `seed_users` in the credentials, created by `bin/rails db:seed`; without the master key, add one with `SEED_USERS="me@example.com:secret" bin/rails db:seed`.
 
 ## JSON API
 
-Clients and the settlement workflow (create, update, complete, mail) are also available as an internal JSON API under `/api`, authenticated with a bearer token from the Rails credentials (`api.token`, falling back to `ENV["API_TOKEN"]`).
+Clients and the settlement workflow (create, update, complete, mail) are also available as an internal JSON API under `/api/v1`, authenticated with a bearer token from the Rails credentials (`internal_api.token`).
 
-Call it from this repo with `KioskApi::Client` or the `script/api` CLI, both of which read `API_TOKEN` (and the optional `KIOSK_API_URL`) from `.env`:
+Call it from this repo with `KioskApi::Client` or the `script/api` CLI, both of which take the token from the Keychain item `kiosk-api-token` (or `API_TOKEN`) and the optional `KIOSK_API_URL` from `.env`:
 
 ```bash
 script/api clients --active
@@ -44,18 +40,12 @@ See [docs/api.md](docs/api.md).
 
 ## How to Deploy
 
-The Docker image is built in CI, pushed to the private registry at `diskstation.tail9a6aa.ts.net:5005`, and pulled by a Portainer stack managed as code in [`grekko.dsm/portainer-stacks/kiosk`](../grekko.dsm/portainer-stacks/kiosk).
+`bin/deploy` on the Mac, with `grekko.dsm` checked out as a sibling directory: it waits for CI on `HEAD` to pass, builds and pushes `kiosk:<sha>` to the NAS registry (`script/build`) unless it is there already, pins `KIOSK_TAG` in `grekko.dsm/portainer-stacks/kiosk/.env` and pushes it. Portainer redeploys within a minute. The Command Center's deploy command runs it after each merge.
 
-Each build is tagged with the short git SHA so deploys reference an immutable image. Portainer CE has no "re-pull image" toggle, so we never rely on the mutable `:latest` tag for deploys — the stack always pins a specific SHA.
-
-### Deploy
-
-Merge to `main`. Once CI is green, [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) builds + pushes the SHA-tagged image and bumps `KIOSK_TAG` in the stack repo's `.env`. Portainer redeploys on its next git-poll interval.
-
-To deploy from a laptop instead — CI down, or you want it now — run `script/deploy` with `grekko.dsm` checked out as a sibling directory. Same steps, same result.
+The stack pins an immutable SHA tag because Portainer CE can't force a re-pull of `:latest` (ADR 0001).
 
 ### Rollback
 
 Change `KIOSK_TAG` in `grekko.dsm/portainer-stacks/kiosk/.env` back to the previous SHA, commit, push. No rebuild needed.
 
-See [docs/deploy.md](docs/deploy.md) for the full rationale.
+See [docs/deploy.md](docs/deploy.md) for the details.

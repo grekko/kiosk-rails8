@@ -1,6 +1,6 @@
 require "test_helper"
 
-class Api::CatalogTest < ActionDispatch::IntegrationTest
+class Api::V1::CatalogTest < ActionDispatch::IntegrationTest
   include ApiHelpers
 
   test "drinks index exposes the price used for settlement positions" do
@@ -8,7 +8,7 @@ class Api::CatalogTest < ActionDispatch::IntegrationTest
     drink.settlement_prices.create!(price_in_cents: 150, valid_from: 1.day.ago)
 
     with_api_token do
-      get api_drinks_path, headers: api_headers
+      get api_v1_drinks_path, headers: api_headers
     end
 
     assert_response :success
@@ -22,7 +22,7 @@ class Api::CatalogTest < ActionDispatch::IntegrationTest
     newer = MonthlyReport.create!(title: "February")
 
     with_api_token do
-      get api_monthly_reports_path, headers: api_headers
+      get api_v1_monthly_reports_path, headers: api_headers
     end
 
     assert_response :success

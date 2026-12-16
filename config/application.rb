@@ -26,6 +26,9 @@ module Kiosk
 
     config.active_record.schema_format = :sql
 
+    # The API's bearer token (docs/api.md); blank closes the API.
+    config.x.internal_api.token = Rails.application.credentials.dig(:internal_api, :token)
+
     config.kiosk_iban = "DE91500105175411307099"
     config.kiosk_beneficiary_name = "Gregory Gunther Igelmund"
   end

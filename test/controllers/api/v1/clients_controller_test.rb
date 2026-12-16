@@ -1,13 +1,13 @@
 require "test_helper"
 
-class Api::ClientsControllerTest < ActionDispatch::IntegrationTest
+class Api::V1::ClientsControllerTest < ActionDispatch::IntegrationTest
   include ApiHelpers
 
   test "index lists clients with id, name and email" do
     client = Client.create!(name: "Alice", email: "alice@example.com")
 
     with_api_token do
-      get api_clients_path, headers: api_headers
+      get api_v1_clients_path, headers: api_headers
     end
 
     assert_response :success
@@ -20,7 +20,7 @@ class Api::ClientsControllerTest < ActionDispatch::IntegrationTest
     suspended = Client.create!(name: "Suspended", suspended_at: Time.current)
 
     with_api_token do
-      get api_clients_path(active: true), headers: api_headers
+      get api_v1_clients_path(active: true), headers: api_headers
     end
 
     assert_response :success

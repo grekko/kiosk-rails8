@@ -1,18 +1,18 @@
 module ApiHelpers
-  API_TOKEN = "test-api-token".freeze
+  API_TOKEN = "test-internal-api-token".freeze # config/environments/test.rb
 
   def api_headers
     { "HTTP_AUTHORIZATION" => "Bearer #{API_TOKEN}" }
   end
 
-  # The controller reads the token from the Rails credentials, which are not
-  # available in tests — swap the lookup for the duration of the block.
+  # Sets the API token for the duration of the block (nil closes the API).
   def with_api_token(token = API_TOKEN)
-    original = Api::BaseController.method(:api_token)
-    Api::BaseController.define_singleton_method(:api_token) { token }
+    config = Rails.application.config.x.internal_api
+    original = config.token
+    config.token = token
 
     yield
   ensure
-    Api::BaseController.define_singleton_method(:api_token, original)
+    config.token = original
   end
 end

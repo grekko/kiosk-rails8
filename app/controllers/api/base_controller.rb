@@ -1,77 +1,32 @@
-class Api::BaseController < ActionController::API
-  include ActionController::HttpAuthentication::Token::ControllerMethods
-  # ActionController::API skips this, so attachment URLs would have no host.
-  include ActiveStorage::SetCurrent
+module Api
+  # Base class of the JSON API (skills/rails-nas-app/reference/api.md).
+  #
+  # Deliberately NOT an ApplicationController subclass: no login redirect
+  # (useless to a script), no session, no CSRF token. Each client
+  # authenticates with its own bearer token, named by #expected_token, so
+  # tokens rotate and leak independently.
+  class BaseController < ActionController::API
+    # Throttle before authenticating, so a guessed or leaked token can't be
+    # tried or used at speed.
+    rate_limit to: 60, within: 1.minute, with: -> { head :too_many_requests }
 
-  # Payloads are documented explicitly in docs/api.md — no implicit wrapping,
-  # which would silently drop nested keys such as `positions`.
-  wrap_parameters false
+    before_action :require_api_token
 
-  before_action :authenticate_api_client
+    private
 
-  rescue_from ActiveRecord::RecordNotFound, with: :render_not_found
-  rescue_from ActiveRecord::RecordInvalid, with: :render_record_invalid
-  rescue_from ActiveRecord::RecordNotDestroyed, with: :render_record_invalid
-  rescue_from ActionController::ParameterMissing, with: :render_parameter_missing
-  rescue_from AASM::InvalidTransition, with: :render_invalid_transition
+    # Fail closed: a blank token answers 401 to everything. Bare 401, no
+    # WWW-Authenticate. secure_compare is constant-time and returns false on a
+    # length mismatch.
+    def require_api_token
+      expected = expected_token
+      return if expected.present? && ActiveSupport::SecurityUtils.secure_compare(bearer_token, expected)
 
-  # Reading the token through a class method keeps the lookup in one place and
-  # makes it easy to stub in tests. Credentials win; ENV["API_TOKEN"] is the
-  # fallback for environments without a master key (and for local development).
-  def self.api_token
-    Rails.application.credentials.dig(:api, :token).presence || ENV["API_TOKEN"]
-  end
+      head :unauthorized
+    end
 
-  private
+    # Each client's controller names its token; nil (this default) closes it.
+    def expected_token = nil
 
-  def authenticate_api_client
-    return render_unconfigured if self.class.api_token.blank?
-    return if authenticate_with_http_token { |token, _options| valid_token?(token) }
-
-    render_error(
-      "unauthorized",
-      "Provide the API token as `Authorization: Bearer <token>`.",
-      :unauthorized
-    )
-  end
-
-  def valid_token?(token)
-    ActiveSupport::SecurityUtils.secure_compare(token.to_s, self.class.api_token.to_s)
-  end
-
-  def render_unconfigured
-    render_error(
-      "api_not_configured",
-      "No API token is configured. Add `api.token` to the Rails credentials.",
-      :service_unavailable
-    )
-  end
-
-  def render_not_found(exception)
-    render_error("not_found", exception.message, :not_found)
-  end
-
-  def render_record_invalid(exception)
-    render_validation_errors(exception.record)
-  end
-
-  def render_parameter_missing(exception)
-    render_error("parameter_missing", exception.message, :bad_request)
-  end
-
-  def render_invalid_transition(exception)
-    render_error("invalid_transition", exception.message, :unprocessable_entity)
-  end
-
-  def render_validation_errors(record)
-    render json: {
-      error: "validation_failed",
-      message: record.errors.full_messages.to_sentence,
-      details: record.errors.to_hash(true)
-    }, status: :unprocessable_entity
-  end
-
-  def render_error(error, message, status)
-    render json: { error: error, message: message }, status: status
+    def bearer_token = request.authorization.to_s[/\ABearer (.+)\z/i, 1].to_s
   end
 end

@@ -5,60 +5,45 @@ whole settlement workflow: look up clients, create a settlement with its
 positions, edit it, complete it (or reopen it to fix a mistake), and send the
 settlement email.
 
-Everything lives under `/api` and speaks JSON only — no HTML, no cookies, no
+Everything lives under `/api/v1` and speaks JSON only — no HTML, no cookies, no
 CSRF token.
 
 ## Authentication
 
-Every request needs a static bearer token:
+Every request needs the bearer token:
 
 ```
 Authorization: Bearer <token>
 ```
 
-The `Token` scheme (`Authorization: Token token="<token>"`) works as well.
-
-### Server side
-
-The token lives in the Rails credentials under `api.token`, with `ENV["API_TOKEN"]`
-as a fallback (credentials win when both are set):
-
-```yaml
-api:
-  token: 4f1b…   # generate with `bin/rails secret`
-```
-
-```bash
-bin/rails credentials:edit                          # development
-bin/rails credentials:edit --environment production # production
-```
-
-Note that production reads `config/credentials/production.yml.enc`, not the
-default credentials file — so a production deploy needs the token either in the
-production credentials or as `API_TOKEN` in the container environment.
-
-Without a configured token the API answers `503 Service Unavailable` with
-`{"error": "api_not_configured"}` — every endpoint, so a missing credential can
-never be mistaken for an open API.
-
-Wrong or missing token ⇒ `401 Unauthorized`.
+The server reads it from `internal_api.token` in `config/credentials.yml.enc`
+(`config.x.internal_api.token`). Without one the API is closed: every request
+answers `401`. A missing, wrong or truncated token answers `401` with no body,
+so the answer never says which part failed. Requests are limited to 60 a minute
+per address (`429`), counted before the token is checked.
 
 The token grants full access to all endpoints below; there is no per-client
-scoping. Treat it like the admin password.
+scoping. Treat it like the admin password. Rotation: a new value into the
+credentials and the Keychain, then a deploy (ADR 0004).
 
-### Client side
+### From a Claude Session
 
-Callers read the token from `ENV["API_TOKEN"]`. Locally that comes from `.env`
-(gitignored, loaded by `bin/dev` and `script/api`):
+The Mac's copy of the token is the Keychain item `kiosk-api-token`.
+`script/api` and `KioskApi::Client` read it there unless `API_TOKEN` is set (an
+`API_TOKEN` line in `.env` wins, so delete an old one). With curl, keep the
+token out of argv:
 
+```bash
+hdrs() { printf 'header = "Authorization: Bearer %s"\n' "$(security find-generic-password -s kiosk-api-token -w)"; }
+curl -s -w '\n%{http_code}\n' -K <(hdrs) https://kiosk.grekko.de/api/v1/ping
 ```
-API_TOKEN=4f1b…
-KIOSK_API_URL=http://localhost:3050   # optional, defaults to https://kiosk.grekko.de
-```
+
+`curl -s -o /dev/null -w '%{http_code}' https://kiosk.grekko.de/api/v1/ping`
+prints `401` without the token; the call above prints `{"ok":true}` and `200`.
 
 ## Conventions
 
-- Base URL: `https://<host>/api` (locally `http://localhost:3050/api`).
+- Base URL: `https://<host>/api/v1` (locally `http://localhost:3050/api/v1`).
 - Request bodies are JSON; send `Content-Type: application/json`.
 - All amounts are integers in **cents**. All timestamps are ISO 8601;
   `generated_at` is a plain date (`YYYY-MM-DD`).
@@ -83,15 +68,19 @@ Errors always look like this:
 | Status | `error`               | Meaning                                                        |
 | ------ | --------------------- | -------------------------------------------------------------- |
 | 400    | `parameter_missing`   | Required top-level key (e.g. `settlement`) missing from the body |
-| 401    | `unauthorized`        | Missing or wrong token                                          |
+| 401    | (no body)             | Missing or wrong token, or none configured                      |
 | 404    | `not_found`           | Unknown id                                                      |
 | 422    | `validation_failed`   | Record invalid (unknown `client_id`, missing `generated_at`, settlement no longer a draft, …) |
 | 422    | `invalid_transition`  | State machine refused the transition (e.g. completing twice)    |
-| 503    | `api_not_configured`  | No `api.token` in the credentials                               |
+| 429    | (no body)             | More than 60 requests a minute                                  |
 
 ## Endpoints
 
-### `GET /api/clients`
+### `GET /api/v1/ping`
+
+`{"ok": true}`: proves the token and the path through the tunnel, touches no data.
+
+### `GET /api/v1/clients`
 
 Lists all clients.
 
@@ -103,7 +92,7 @@ Query parameters:
 
 ```bash
 curl -H "Authorization: Bearer $KIOSK_API_TOKEN" \
-     https://kiosk.example.com/api/clients
+     https://kiosk.example.com/api/v1/clients
 ```
 
 ```json
@@ -118,7 +107,7 @@ curl -H "Authorization: Bearer $KIOSK_API_TOKEN" \
 A client without an `email` cannot receive settlement mails — `send_email` will
 return `422` for it.
 
-### `GET /api/drinks`
+### `GET /api/v1/drinks`
 
 Lists drinks, needed to build settlement positions.
 
@@ -140,7 +129,7 @@ priced at (`price_in_cents` unless a settlement price overrides it). Positions
 are priced from the drink price valid at the settlement's `generated_at`, so a
 backdated settlement may use a different price.
 
-### `GET /api/monthly_reports`
+### `GET /api/v1/monthly_reports`
 
 Lists monthly reports, newest first. Every settlement belongs to one.
 
@@ -167,7 +156,7 @@ completed reports are listed together; an unknown state returns an empty list.
 
 ```bash
 curl -H "Authorization: Bearer $KIOSK_API_TOKEN" \
-     "https://kiosk.example.com/api/monthly_reports?state=draft"
+     "https://kiosk.example.com/api/v1/monthly_reports?state=draft"
 ```
 
 A report can have one file attached (the inventory sheet). Despite the field
@@ -180,9 +169,9 @@ soon — it expires within minutes, so re-read the report instead of storing it.
 Monthly reports are created and edited in the web UI; the API only lists them,
 exposes the image and flips the completion marker.
 
-### `POST /api/monthly_reports/:id/complete`
+### `POST /api/v1/monthly_reports/:id/complete`
 
-### `POST /api/monthly_reports/:id/reopen`
+### `POST /api/v1/monthly_reports/:id/reopen`
 
 Marks a report as completed — done by hand once every settlement of that month
 exists — or moves it back to `draft`. Nothing switches automatically, and both
@@ -208,7 +197,7 @@ Both return the updated report:
 }
 ```
 
-### `GET /api/settlements`
+### `GET /api/v1/settlements`
 
 Lists settlements, newest first, each with its positions.
 
@@ -217,10 +206,10 @@ Query parameters: `client_id`, `monthly_report_id`, `state`
 
 ```bash
 curl -H "Authorization: Bearer $KIOSK_API_TOKEN" \
-     "https://kiosk.example.com/api/settlements?client_id=1&state=draft"
+     "https://kiosk.example.com/api/v1/settlements?client_id=1&state=draft"
 ```
 
-### `GET /api/settlements/:id`
+### `GET /api/v1/settlements/:id`
 
 Returns one settlement.
 
@@ -255,7 +244,7 @@ Returns one settlement.
 
 `price_in_cents` on the settlement is the sum of its positions.
 
-### `POST /api/settlements`
+### `POST /api/v1/settlements`
 
 Creates a settlement, optionally with its positions in the same call. Positions
 are priced by the server; sending a price is not possible.
@@ -283,14 +272,14 @@ curl -X POST \
              ]
            }
          }' \
-     https://kiosk.example.com/api/settlements
+     https://kiosk.example.com/api/v1/settlements
 ```
 
 `201 Created` with the settlement (same shape as `GET`). The settlement starts
 in state `draft`. Creation is atomic: if one position is invalid, nothing is
 created and the response is `422`.
 
-### `PATCH /api/settlements/:id`
+### `PATCH /api/v1/settlements/:id`
 
 Updates `client_id`, `monthly_report_id`, `generated_at` or `paid_at`. Positions
 are managed through their own endpoints.
@@ -300,7 +289,7 @@ curl -X PATCH \
      -H "Authorization: Bearer $KIOSK_API_TOKEN" \
      -H "Content-Type: application/json" \
      -d '{"settlement": {"generated_at": "2026-02-28"}}' \
-     https://kiosk.example.com/api/settlements/42
+     https://kiosk.example.com/api/v1/settlements/42
 ```
 
 `200 OK` with the updated settlement.
@@ -321,7 +310,7 @@ Positions can only be added, updated or deleted while the settlement is a
 below return `422` / `validation_failed` with
 `"message": "Settlement is completed, its positions can no longer be changed"`.
 
-### `POST /api/settlements/:id/positions`
+### `POST /api/v1/settlements/:id/positions`
 
 Adds a position. The price is derived from the drink price valid at the
 settlement's `generated_at`.
@@ -331,7 +320,7 @@ curl -X POST \
      -H "Authorization: Bearer $KIOSK_API_TOKEN" \
      -H "Content-Type: application/json" \
      -d '{"position": {"drink_id": 7, "amount": 3}}' \
-     https://kiosk.example.com/api/settlements/42/positions
+     https://kiosk.example.com/api/v1/settlements/42/positions
 ```
 
 ```json
@@ -347,17 +336,17 @@ curl -X POST \
 }
 ```
 
-### `PATCH /api/settlements/:settlement_id/positions/:id`
+### `PATCH /api/v1/settlements/:settlement_id/positions/:id`
 
 Updates `drink_id` and/or `amount`. Note that updating does not re-derive the
 price — set `amount` at creation time, or delete and recreate the position, when
 the price must follow.
 
-### `DELETE /api/settlements/:settlement_id/positions/:id`
+### `DELETE /api/v1/settlements/:settlement_id/positions/:id`
 
 `204 No Content`.
 
-### `POST /api/settlements/:id/complete`
+### `POST /api/v1/settlements/:id/complete`
 
 Moves the settlement from `draft` to `completed` and stamps `completed_at`.
 Completed settlements are what the client's outstanding balance is computed
@@ -365,20 +354,20 @@ from.
 
 ```bash
 curl -X POST -H "Authorization: Bearer $KIOSK_API_TOKEN" \
-     https://kiosk.example.com/api/settlements/42/complete
+     https://kiosk.example.com/api/v1/settlements/42/complete
 ```
 
 `200 OK` with the settlement. Calling it on a settlement that is not `draft`
 returns `422` / `invalid_transition`.
 
-### `POST /api/settlements/:id/reopen`
+### `POST /api/v1/settlements/:id/reopen`
 
 Moves a `completed` settlement back to `draft` and clears `completed_at`, so a
 mistake can be fixed. Completing it again stamps a fresh `completed_at`.
 
 ```bash
 curl -X POST -H "Authorization: Bearer $KIOSK_API_TOKEN" \
-     https://kiosk.example.com/api/settlements/42/reopen
+     https://kiosk.example.com/api/v1/settlements/42/reopen
 ```
 
 `200 OK` with the settlement. It is refused with `422` / `invalid_transition`
@@ -389,7 +378,7 @@ once the client has seen or paid the amount:
 
 A `draft` settlement is refused the same way (`… from 'draft'.`).
 
-### `POST /api/settlements/:id/send_email`
+### `POST /api/v1/settlements/:id/send_email`
 
 Enqueues the settlement email to the client and stamps `email_sent_at`.
 Delivery happens in the background (Solid Queue), so a `200` means "queued",
@@ -397,7 +386,7 @@ not "in the inbox".
 
 ```bash
 curl -X POST -H "Authorization: Bearer $KIOSK_API_TOKEN" \
-     https://kiosk.example.com/api/settlements/42/send_email
+     https://kiosk.example.com/api/v1/settlements/42/send_email
 ```
 
 `200 OK` with the settlement (now carrying `email_sent_at`).
@@ -419,7 +408,7 @@ retry never mails the client twice.
 
 ```bash
 export KIOSK_API_TOKEN=…
-export KIOSK_API=https://kiosk.example.com/api
+export KIOSK_API=https://kiosk.example.com/api/v1
 AUTH="Authorization: Bearer $KIOSK_API_TOKEN"
 JSON="Content-Type: application/json"
 
@@ -455,8 +444,8 @@ payments in the web UI.
 ## Calling the API from this repo
 
 `KioskApi::Client` (`lib/kiosk_api/client.rb`) is a dependency-free
-(`net/http`) wrapper. It reads `API_TOKEN` and `KIOSK_API_URL` from the
-environment, unwraps the top-level response key, and raises
+(`net/http`) wrapper. It reads the token from `API_TOKEN` or else the Keychain
+item `kiosk-api-token`, and the host from `KIOSK_API_URL`, unwraps the top-level response key, and raises
 `KioskApi::RequestError` (with `#status`, `#code`, `#body`) on any non-2xx.
 
 ```ruby
@@ -490,8 +479,9 @@ and inside `bin/rails console` it is autoloaded.
 
 ### `script/api`
 
-The same thing as a CLI, printing pretty JSON. It loads `.env` itself, so it
-works straight from a checkout:
+The same thing as a CLI, printing pretty JSON. It loads `.env` itself and
+otherwise takes the token from the Keychain, so it works straight from a
+checkout:
 
 ```bash
 script/api clients --active

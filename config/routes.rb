@@ -18,23 +18,26 @@ Rails.application.routes.draw do
   end
 
   namespace :api do
-    resources :clients, only: %i[index]
-    resources :drinks, only: %i[index]
-    resources :monthly_reports, only: %i[index] do
-      member do
-        post :complete
-        post :reopen
-      end
-    end
-
-    resources :settlements, only: %i[index show create update] do
-      member do
-        post :complete
-        post :reopen
-        post :send_email
+    namespace :v1 do
+      get "ping", to: "ping#show"
+      resources :clients, only: %i[index]
+      resources :drinks, only: %i[index]
+      resources :monthly_reports, only: %i[index] do
+        member do
+          post :complete
+          post :reopen
+        end
       end
 
-      resources :positions, controller: "settlement_positions", only: %i[create update destroy]
+      resources :settlements, only: %i[index show create update] do
+        member do
+          post :complete
+          post :reopen
+          post :send_email
+        end
+
+        resources :positions, controller: "settlement_positions", only: %i[create update destroy]
+      end
     end
   end
 
