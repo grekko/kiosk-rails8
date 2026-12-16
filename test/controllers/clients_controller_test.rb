@@ -3,12 +3,12 @@ require "test_helper"
 class ClientsControllerTest < ActionDispatch::IntegrationTest
   include QueryCountHelpers
 
-  test "index runs the same number of queries for more settlements per client" do
-    clients = [ create_client, create_client ]
-    clients.each { |client| add_settlements(client, 1) }
+  test "index runs the same number of queries for more clients and settlements" do
+    add_settlements(create_client, 1)
     few = count_queries { get clients_path }
 
-    clients.each { |client| add_settlements(client, 3) }
+    3.times { add_settlements(create_client, 1) }
+    Client.all.each { |client| add_settlements(client, 3) }
     many = count_queries { get clients_path }
 
     assert_response :success

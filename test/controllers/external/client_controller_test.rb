@@ -3,9 +3,7 @@ require "test_helper"
 class External::ClientControllerTest < ActionDispatch::IntegrationTest
   include QueryCountHelpers
 
-  # Each position still looks up its Drink's dated price (Drink#price_in_cents_at): one query per position.
-  # Anything beyond that would mean a lost preload.
-  test "show grows by only the per-position price lookup for more settlements" do
+  test "show runs the same number of queries for more settlements" do
     client = Client.create!(name: "Alice-#{SecureRandom.hex(4)}")
     add_settlement(client)
     few = count_queries { get external_client_path(client.access_uuid) }
@@ -14,7 +12,7 @@ class External::ClientControllerTest < ActionDispatch::IntegrationTest
     many = count_queries { get external_client_path(client.access_uuid) }
 
     assert_response :success
-    assert_equal few + 3, many
+    assert_equal few, many
   end
   test "shows exact and rounded payment options for positive outstanding amount" do
     client = Client.create!(name: "Alice")

@@ -5,6 +5,21 @@ class DrinkTest < ActiveSupport::TestCase
     @drink = Drink.create!(name: "Pils-#{SecureRandom.hex(4)}", price_in_cents: 120)
   end
 
+  test "preloaded settlement prices give the same price as the query" do
+    today = Date.current
+    @drink.settlement_prices.create!(valid_from: today - 10, price_in_cents: 130)
+    @drink.settlement_prices.create!(valid_from: today - 5, price_in_cents: 140)
+    @drink.settlement_prices.create!(valid_from: today - 3, price_in_cents: 999, deactivated_at: Time.current)
+    @drink.settlement_prices.create!(valid_from: today, price_in_cents: 150)
+    @drink.settlement_prices.create!(valid_from: today + 5, price_in_cents: 160)
+    preloaded = Drink.includes(:settlement_prices).find(@drink.id)
+
+    [ today - 20, today - 10, today - 7, today - 5, today - 1, today, today + 4, today + 5, today + 30 ].each do |date|
+      assert_equal @drink.price_in_cents_at(date:), preloaded.price_in_cents_at(date:), "on #{date}"
+    end
+    assert_equal [ 120, 130, 140, 150, 160 ], [ today - 20, today - 7, today - 1, today, today + 30 ].map { preloaded.price_in_cents_at(date: it) }
+  end
+
   test "falls back to the purchase price when no settlement price exists" do
     assert_equal 120, @drink.price_in_cents_at(date: Date.current)
     assert_nil @drink.current_settlement_price
