@@ -1,6 +1,8 @@
 require "test_helper"
 
 class OrdersControllerTest < ActionDispatch::IntegrationTest
+  setup { sign_in_as users(:one) }
+
   test "index lists orders" do
     order = Order.create!(ordered_at: Time.zone.local(2026, 1, 15, 10))
 

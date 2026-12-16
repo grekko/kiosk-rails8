@@ -1,4 +1,5 @@
 Rails.application.routes.draw do
+  resource :session
   resources :drinks, except: %i[show destroy]
 
   resources :clients, except: %i[show destroy] do

@@ -1,6 +1,8 @@
 require "test_helper"
 
 class OrderPositionsControllerTest < ActionDispatch::IntegrationTest
+  setup { sign_in_as users(:one) }
+
   setup do
     @order = Order.create!(ordered_at: Time.current)
     @drink = Drink.create!(name: "Pils-#{SecureRandom.hex(4)}", price_in_cents: 150)

@@ -27,7 +27,7 @@ html
 
   body
     header
-      - unless external?
+      - if authenticated? && !external?
         nav
           ol
             li= link_to "Inventory", root_path
@@ -38,6 +38,7 @@ html
             li= link_to "Monthly Reports", monthly_reports_path
             li= link_to "Settlements", settlements_path
             li= link_to "Prices", settlement_prices_path
+            li= button_to "Sign out", session_path, method: :delete
 
     main
       - flash.each do |type, message|
