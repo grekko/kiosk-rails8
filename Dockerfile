@@ -3,7 +3,7 @@
 
 # Production image for the NAS (blueprint rails-nas-app). Dev runs on the Mac with bin/dev.
 
-# script/build (and the Actions deploy, the exception) pass RUBY_VERSION from .ruby-version; this default only serves a bare `docker build`.
+# script/build passes RUBY_VERSION from .ruby-version; this default only serves a bare `docker build`.
 # A default must stay: check=error=true refuses an empty one (InvalidDefaultArgInFrom).
 ARG RUBY_VERSION=4.0.10
 FROM docker.io/library/ruby:$RUBY_VERSION-slim AS base

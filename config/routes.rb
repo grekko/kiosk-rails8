@@ -1,5 +1,5 @@
 Rails.application.routes.draw do
-  resource :session
+  resource :session, only: %i[new create destroy]
   resources :drinks, except: %i[show destroy]
 
   resources :clients, except: %i[show destroy] do

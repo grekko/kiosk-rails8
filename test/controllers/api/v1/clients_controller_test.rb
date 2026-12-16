@@ -6,9 +6,7 @@ class Api::V1::ClientsControllerTest < ActionDispatch::IntegrationTest
   test "index lists clients with id, name and email" do
     client = Client.create!(name: "Alice", email: "alice@example.com")
 
-    with_api_token do
-      get api_v1_clients_path, headers: api_headers
-    end
+    get api_v1_clients_path, headers: api_headers
 
     assert_response :success
     payload = response.parsed_body["clients"].find { |entry| entry["id"] == client.id }
@@ -19,9 +17,7 @@ class Api::V1::ClientsControllerTest < ActionDispatch::IntegrationTest
     active = Client.create!(name: "Active")
     suspended = Client.create!(name: "Suspended", suspended_at: Time.current)
 
-    with_api_token do
-      get api_v1_clients_path(active: true), headers: api_headers
-    end
+    get api_v1_clients_path(active: true), headers: api_headers
 
     assert_response :success
     ids = response.parsed_body["clients"].map { |entry| entry["id"] }

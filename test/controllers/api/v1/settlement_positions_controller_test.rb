@@ -11,11 +11,9 @@ class Api::V1::SettlementPositionsControllerTest < ActionDispatch::IntegrationTe
   end
 
   test "create prices the position from the drink price" do
-    with_api_token do
-      post api_v1_settlement_positions_path(@settlement),
-           params: { position: { drink_id: @drink.id, amount: 2 } },
-           headers: api_headers, as: :json
-    end
+    post api_v1_settlement_positions_path(@settlement),
+         params: { position: { drink_id: @drink.id, amount: 2 } },
+         headers: api_headers, as: :json
 
     assert_response :created
     position = response.parsed_body["position"]
@@ -27,11 +25,9 @@ class Api::V1::SettlementPositionsControllerTest < ActionDispatch::IntegrationTe
   test "update changes the amount" do
     position = @settlement.positions.create!(drink: @drink, amount: 1)
 
-    with_api_token do
-      patch api_v1_settlement_position_path(@settlement, position),
-            params: { position: { amount: 5 } },
-            headers: api_headers, as: :json
-    end
+    patch api_v1_settlement_position_path(@settlement, position),
+          params: { position: { amount: 5 } },
+          headers: api_headers, as: :json
 
     assert_response :success
     assert_equal 5, position.reload.amount
@@ -42,9 +38,7 @@ class Api::V1::SettlementPositionsControllerTest < ActionDispatch::IntegrationTe
   test "destroy removes the position" do
     position = @settlement.positions.create!(drink: @drink, amount: 1)
 
-    with_api_token do
-      delete api_v1_settlement_position_path(@settlement, position), headers: api_headers
-    end
+    delete api_v1_settlement_position_path(@settlement, position), headers: api_headers
 
     assert_response :no_content
     assert_equal 0, @settlement.positions.count
@@ -54,9 +48,7 @@ class Api::V1::SettlementPositionsControllerTest < ActionDispatch::IntegrationTe
     other = Settlement.create!(client: @client, monthly_report: @report, generated_at: Date.current)
     position = other.positions.create!(drink: @drink, amount: 1)
 
-    with_api_token do
-      delete api_v1_settlement_position_path(@settlement, position), headers: api_headers
-    end
+    delete api_v1_settlement_position_path(@settlement, position), headers: api_headers
 
     assert_response :not_found
     assert position.reload.persisted?
@@ -66,18 +58,16 @@ class Api::V1::SettlementPositionsControllerTest < ActionDispatch::IntegrationTe
     position = @settlement.positions.create!(drink: @drink, amount: 1)
     @settlement.complete!
 
-    with_api_token do
-      post api_v1_settlement_positions_path(@settlement), params: { position: { drink_id: @drink.id, amount: 2 } },
-                                                      headers: api_headers, as: :json
-      assert_refused
+    post api_v1_settlement_positions_path(@settlement), params: { position: { drink_id: @drink.id, amount: 2 } },
+                                                    headers: api_headers, as: :json
+    assert_refused
 
-      patch api_v1_settlement_position_path(@settlement, position), params: { position: { amount: 5 } },
-                                                                 headers: api_headers, as: :json
-      assert_refused
+    patch api_v1_settlement_position_path(@settlement, position), params: { position: { amount: 5 } },
+                                                               headers: api_headers, as: :json
+    assert_refused
 
-      delete api_v1_settlement_position_path(@settlement, position), headers: api_headers
-      assert_refused
-    end
+    delete api_v1_settlement_position_path(@settlement, position), headers: api_headers
+    assert_refused
 
     assert_equal [ 1 ], @settlement.positions.reload.map(&:amount)
   end

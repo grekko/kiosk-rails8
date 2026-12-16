@@ -31,7 +31,7 @@ module Authentication
 
     def request_authentication
       session[:return_to_after_authenticating] = request.url
-      redirect_to new_session_path
+      redirect_to main_app.new_session_path # main_app: also included in Active Storage (config/initializers/active_storage.rb)
     end
 
     def after_authentication_url

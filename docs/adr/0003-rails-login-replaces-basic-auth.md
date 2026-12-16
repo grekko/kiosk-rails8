@@ -20,7 +20,7 @@ The admin UI sat behind HTTP Basic Auth with a one-year signed cookie and no rat
 | `/session/new`, `POST /session` | The login itself. |
 | `/up` | Health check for `nas-status` and Docker. |
 | `/api/v1/*` | `ActionController::API`, never had the login; its bearer token is its only guard (ADR 0004). |
-| `/rails/active_storage/*` | Rails' own controllers, reached only through signed, expiring URLs (report images, invoices). |
+| `/rails/active_storage/*` | Rails' own controllers, reached only through signed, expiring URLs (report images, invoices). The exception is `POST /rails/active_storage/direct_uploads`: it creates a blob, so it requires a login (`config/initializers/active_storage.rb`). |
 
 ## Consequences
 

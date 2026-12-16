@@ -9,17 +9,6 @@ class SessionsControllerTest < ActionDispatch::IntegrationTest
 
     post session_path, params: { email_address: @user.email_address, password: "password" }
     assert_redirected_to root_url
-  end
-
-  test "new" do
-    get new_session_path
-    assert_response :success
-  end
-
-  test "create with valid credentials" do
-    post session_path, params: { email_address: @user.email_address, password: "password" }
-
-    assert_redirected_to root_path
     assert cookies[:session_id]
   end
 
@@ -27,6 +16,16 @@ class SessionsControllerTest < ActionDispatch::IntegrationTest
     post session_path, params: { email_address: @user.email_address, password: "wrong" }
 
     assert_redirected_to new_session_path
+    assert_nil cookies[:session_id]
+  end
+
+  test "after 10 attempts in 3 minutes the right password is refused too" do
+    10.times { post session_path, params: { email_address: @user.email_address, password: "wrong" } }
+
+    post session_path, params: { email_address: @user.email_address, password: "password" }
+
+    assert_redirected_to new_session_path
+    assert_equal "Try again later.", flash[:alert]
     assert_nil cookies[:session_id]
   end
 

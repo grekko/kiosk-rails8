@@ -10,19 +10,17 @@ class Api::V1::SettlementsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "create returns the settlement including its positions" do
-    with_api_token do
-      post api_v1_settlements_path,
-           params: {
-             settlement: {
-               client_id: @client.id,
-               monthly_report_id: @report.id,
-               generated_at: "2026-01-31",
-               positions: [ { drink_id: @drink.id, amount: 3 } ]
-             }
-           },
-           headers: api_headers,
-           as: :json
-    end
+    post api_v1_settlements_path,
+         params: {
+           settlement: {
+             client_id: @client.id,
+             monthly_report_id: @report.id,
+             generated_at: "2026-01-31",
+             positions: [ { drink_id: @drink.id, amount: 3 } ]
+           }
+         },
+         headers: api_headers,
+         as: :json
 
     assert_response :created
     settlement = response.parsed_body["settlement"]
@@ -34,24 +32,20 @@ class Api::V1::SettlementsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "create without positions works" do
-    with_api_token do
-      post api_v1_settlements_path,
-           params: { settlement: { client_id: @client.id, monthly_report_id: @report.id, generated_at: "2026-01-31" } },
-           headers: api_headers,
-           as: :json
-    end
+    post api_v1_settlements_path,
+         params: { settlement: { client_id: @client.id, monthly_report_id: @report.id, generated_at: "2026-01-31" } },
+         headers: api_headers,
+         as: :json
 
     assert_response :created
     assert_equal 0, response.parsed_body["settlement"]["price_in_cents"]
   end
 
   test "create with an unknown client returns a validation error" do
-    with_api_token do
-      post api_v1_settlements_path,
-           params: { settlement: { client_id: 0, monthly_report_id: @report.id, generated_at: "2026-01-31" } },
-           headers: api_headers,
-           as: :json
-    end
+    post api_v1_settlements_path,
+         params: { settlement: { client_id: 0, monthly_report_id: @report.id, generated_at: "2026-01-31" } },
+         headers: api_headers,
+         as: :json
 
     assert_response :unprocessable_entity
     assert_equal "validation_failed", response.parsed_body["error"]
@@ -60,28 +54,24 @@ class Api::V1::SettlementsControllerTest < ActionDispatch::IntegrationTest
 
   test "create rolls back the settlement when a position is invalid" do
     assert_no_difference -> { Settlement.count } do
-      with_api_token do
-        post api_v1_settlements_path,
-             params: {
-               settlement: {
-                 client_id: @client.id,
-                 monthly_report_id: @report.id,
-                 generated_at: "2026-01-31",
-                 positions: [ { drink_id: 0, amount: 1 } ]
-               }
-             },
-             headers: api_headers,
-             as: :json
-      end
+      post api_v1_settlements_path,
+           params: {
+             settlement: {
+               client_id: @client.id,
+               monthly_report_id: @report.id,
+               generated_at: "2026-01-31",
+               positions: [ { drink_id: 0, amount: 1 } ]
+             }
+           },
+           headers: api_headers,
+           as: :json
     end
 
     assert_response :unprocessable_entity
   end
 
   test "create without the settlement key returns a 400" do
-    with_api_token do
-      post api_v1_settlements_path, params: { client_id: @client.id }, headers: api_headers, as: :json
-    end
+    post api_v1_settlements_path, params: { client_id: @client.id }, headers: api_headers, as: :json
 
     assert_response :bad_request
     assert_equal "parameter_missing", response.parsed_body["error"]
@@ -90,10 +80,8 @@ class Api::V1::SettlementsControllerTest < ActionDispatch::IntegrationTest
   test "update changes the settlement" do
     settlement = create_settlement
 
-    with_api_token do
-      patch api_v1_settlement_path(settlement), params: { settlement: { generated_at: "2026-02-28" } },
-                                             headers: api_headers, as: :json
-    end
+    patch api_v1_settlement_path(settlement), params: { settlement: { generated_at: "2026-02-28" } },
+                                           headers: api_headers, as: :json
 
     assert_response :success
     assert_equal "2026-02-28", response.parsed_body["settlement"]["generated_at"]
@@ -104,10 +92,8 @@ class Api::V1::SettlementsControllerTest < ActionDispatch::IntegrationTest
     settlement = create_settlement
     settlement.complete!
 
-    with_api_token do
-      patch api_v1_settlement_path(settlement), params: { settlement: { generated_at: "2026-02-28" } },
-                                             headers: api_headers, as: :json
-    end
+    patch api_v1_settlement_path(settlement), params: { settlement: { generated_at: "2026-02-28" } },
+                                           headers: api_headers, as: :json
 
     assert_response :unprocessable_entity
     assert_equal "validation_failed", response.parsed_body["error"]
@@ -118,13 +104,11 @@ class Api::V1::SettlementsControllerTest < ActionDispatch::IntegrationTest
   test "show returns a single settlement and unknown ids return a 404" do
     settlement = create_settlement
 
-    with_api_token do
-      get api_v1_settlement_path(settlement), headers: api_headers
-      assert_response :success
-      assert_equal settlement.id, response.parsed_body["settlement"]["id"]
+    get api_v1_settlement_path(settlement), headers: api_headers
+    assert_response :success
+    assert_equal settlement.id, response.parsed_body["settlement"]["id"]
 
-      get api_v1_settlement_path(id: 0), headers: api_headers
-    end
+    get api_v1_settlement_path(id: 0), headers: api_headers
 
     assert_response :not_found
     assert_equal "not_found", response.parsed_body["error"]
@@ -135,14 +119,12 @@ class Api::V1::SettlementsControllerTest < ActionDispatch::IntegrationTest
     other = Settlement.create!(client: Client.create!(name: "Bob-#{SecureRandom.hex(4)}"),
                                monthly_report: @report, generated_at: Date.current)
 
-    with_api_token do
-      get api_v1_settlements_path(client_id: @client.id), headers: api_headers
-      assert_response :success
-      ids = response.parsed_body["settlements"].map { |entry| entry["id"] }
-      assert_equal [ settlement.id ], ids
+    get api_v1_settlements_path(client_id: @client.id), headers: api_headers
+    assert_response :success
+    ids = response.parsed_body["settlements"].map { |entry| entry["id"] }
+    assert_equal [ settlement.id ], ids
 
-      get api_v1_settlements_path(state: "completed"), headers: api_headers
-    end
+    get api_v1_settlements_path(state: "completed"), headers: api_headers
 
     assert_response :success
     ids = response.parsed_body["settlements"].map { |entry| entry["id"] }
@@ -153,13 +135,11 @@ class Api::V1::SettlementsControllerTest < ActionDispatch::IntegrationTest
   test "complete transitions the settlement and refuses a second attempt" do
     settlement = create_settlement
 
-    with_api_token do
-      post complete_api_v1_settlement_path(settlement), headers: api_headers
-      assert_response :success
-      assert_equal "completed", response.parsed_body["settlement"]["state"]
+    post complete_api_v1_settlement_path(settlement), headers: api_headers
+    assert_response :success
+    assert_equal "completed", response.parsed_body["settlement"]["state"]
 
-      post complete_api_v1_settlement_path(settlement), headers: api_headers
-    end
+    post complete_api_v1_settlement_path(settlement), headers: api_headers
 
     assert_response :unprocessable_entity
     assert_equal "invalid_transition", response.parsed_body["error"]
@@ -170,9 +150,7 @@ class Api::V1::SettlementsControllerTest < ActionDispatch::IntegrationTest
     settlement = create_settlement
     settlement.complete!
 
-    with_api_token do
-      post reopen_api_v1_settlement_path(settlement), headers: api_headers
-    end
+    post reopen_api_v1_settlement_path(settlement), headers: api_headers
 
     assert_response :success
     assert_equal "draft", response.parsed_body["settlement"]["state"]
@@ -185,9 +163,7 @@ class Api::V1::SettlementsControllerTest < ActionDispatch::IntegrationTest
     settlement.complete!
     settlement.mark_paid!
 
-    with_api_token do
-      post reopen_api_v1_settlement_path(settlement), headers: api_headers
-    end
+    post reopen_api_v1_settlement_path(settlement), headers: api_headers
 
     assert_response :unprocessable_entity
     assert_equal "invalid_transition", response.parsed_body["error"]
@@ -200,9 +176,7 @@ class Api::V1::SettlementsControllerTest < ActionDispatch::IntegrationTest
     settlement.complete!
     settlement.update!(email_sent_at: Time.current)
 
-    with_api_token do
-      post reopen_api_v1_settlement_path(settlement), headers: api_headers
-    end
+    post reopen_api_v1_settlement_path(settlement), headers: api_headers
 
     assert_response :unprocessable_entity
     assert_equal "invalid_transition", response.parsed_body["error"]
@@ -216,9 +190,7 @@ class Api::V1::SettlementsControllerTest < ActionDispatch::IntegrationTest
     settlement.complete!
 
     assert_enqueued_emails 1 do
-      with_api_token do
-        post send_email_api_v1_settlement_path(settlement), headers: api_headers
-      end
+      post send_email_api_v1_settlement_path(settlement), headers: api_headers
     end
 
     assert_response :success
@@ -226,9 +198,7 @@ class Api::V1::SettlementsControllerTest < ActionDispatch::IntegrationTest
     assert_not_nil settlement.reload.email_sent_at
 
     assert_no_enqueued_emails do
-      with_api_token do
-        post send_email_api_v1_settlement_path(settlement), headers: api_headers
-      end
+      post send_email_api_v1_settlement_path(settlement), headers: api_headers
     end
 
     assert_response :unprocessable_entity
@@ -241,9 +211,7 @@ class Api::V1::SettlementsControllerTest < ActionDispatch::IntegrationTest
     settlement.complete!
 
     assert_no_enqueued_emails do
-      with_api_token do
-        post send_email_api_v1_settlement_path(settlement), headers: api_headers
-      end
+      post send_email_api_v1_settlement_path(settlement), headers: api_headers
     end
 
     assert_response :unprocessable_entity
@@ -254,9 +222,7 @@ class Api::V1::SettlementsControllerTest < ActionDispatch::IntegrationTest
     settlement = create_settlement
 
     assert_no_enqueued_emails do
-      with_api_token do
-        post send_email_api_v1_settlement_path(settlement), headers: api_headers
-      end
+      post send_email_api_v1_settlement_path(settlement), headers: api_headers
     end
 
     assert_response :unprocessable_entity

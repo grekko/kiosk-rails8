@@ -10,7 +10,7 @@ On 2026-12-13 the Main Operator decided that every NAS app follows the rails-nas
 
 Adopted, rule by rule:
 
-- **Paths under `/api/v1`** (rule 10), with `GET /api/v1/ping`. `KioskApi::Client`, `script/api` and the create-settlements skill, the only clients, moved in the same change; the old `/api/*` paths are gone.
+- **Paths under `/api/v1`** (rule 10), with `GET /api/v1/ping`. `KioskApi::Client` and `script/api` moved in the same change; the create-settlements skill, the only other client, calls `script/api` and needed no change. The old `/api/*` paths are gone.
 - **`Api::BaseController < ActionController::API`** (rule 2), the Blueprint's file: `rate_limit to: 60, within: 1.minute, scope: :api` before the token check (rule 5; `scope:` makes one counter for the whole API, where Rails would otherwise key it per controller), counted in Solid Cache (`config.cache_store = :solid_cache_store`), `Bearer` only, a bare 401 with no body for a missing, wrong or unset token (rule 4; the 503 is gone), `secure_compare`.
 - **One token, `internal_api.token` in `config/credentials.yml.enc`**, read into `config.x.internal_api.token` (rule 3); no `ENV["API_TOKEN"]` fallback on the server. The Mac's copy is the Keychain item `kiosk-api-token` (rule 9), which `KioskApi::Client` reads unless `API_TOKEN` is set.
 - **`Api::InternalController`** holds the token and the error mapping (rules 6, 12): 400, 404, 422, 429.
