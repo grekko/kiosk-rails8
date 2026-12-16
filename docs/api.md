@@ -20,7 +20,8 @@ The server reads it from `internal_api.token` in `config/credentials.yml.enc`
 (`config.x.internal_api.token`). Without one the API is closed: every request
 answers `401`. A missing, wrong or truncated token answers `401` with no body,
 so the answer never says which part failed. Requests are limited to 60 a minute
-per address (`429`), counted before the token is checked.
+per address across the whole API (`429`), counted before the token is checked,
+in the production cache (Solid Cache).
 
 The token grants full access to all endpoints below; there is no per-client
 scoping. Treat it like the admin password. Rotation: a new value into the
@@ -72,7 +73,7 @@ Errors always look like this:
 | 404    | `not_found`           | Unknown id                                                      |
 | 422    | `validation_failed`   | Record invalid (unknown `client_id`, missing `generated_at`, settlement no longer a draft, …) |
 | 422    | `invalid_transition`  | State machine refused the transition (e.g. completing twice)    |
-| 429    | (no body)             | More than 60 requests a minute                                  |
+| 429    | (no body)             | More than 60 requests a minute from one address, counted across the whole API |
 
 ## Endpoints
 

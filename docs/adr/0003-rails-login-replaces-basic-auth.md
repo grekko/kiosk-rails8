@@ -25,4 +25,4 @@ The admin UI sat behind HTTP Basic Auth with a one-year signed cookie and no rat
 ## Consequences
 
 - The login is the only guard of the admin UI, so each password is long and random, from the password manager.
-- The rate limit keys on `request.remote_ip`, which is the real client through Cloudflare, cloudflared and Thruster (`migrate-off-access.md`, "Does the rate limit see the client?"). It counts in the production cache store, Rails' default file store under `tmp/cache` (no `cache_store` is set), which a container restart empties.
+- The rate limit keys on `request.remote_ip`, which is the real client through Cloudflare, cloudflared and Thruster (`migrate-off-access.md`, "Does the rate limit see the client?"). It counts in the production cache store, Solid Cache in `storage/production_cache.sqlite3`.

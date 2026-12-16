@@ -7,8 +7,9 @@ module Api
   # tokens rotate and leak independently.
   class BaseController < ActionController::API
     # Throttle before authenticating, so a guessed or leaked token can't be
-    # tried or used at speed.
-    rate_limit to: 60, within: 1.minute, with: -> { head :too_many_requests }
+    # tried or used at speed. `scope:` makes it one counter for the whole API;
+    # without it Rails keys the counter by controller, giving every endpoint its own 60.
+    rate_limit to: 60, within: 1.minute, scope: :api, with: -> { head :too_many_requests }
 
     before_action :require_api_token
 
