@@ -22,6 +22,17 @@ class SeedsTest < ActiveSupport::TestCase
     assert_equal 0, Client.count
   end
 
+  test "creates missing users from SEED_USERS and leaves existing passwords alone" do
+    User.delete_all
+    with_env("SEED_USERS" => "a@example.com:first b@example.com:pass:with:colons") { load SEEDS }
+    assert User.authenticate_by(email_address: "a@example.com", password: "first")
+    assert User.authenticate_by(email_address: "b@example.com", password: "pass:with:colons")
+
+    with_env("SEED_USERS" => "a@example.com:changed") { load SEEDS }
+    assert_equal 2, User.count
+    assert User.authenticate_by(email_address: "a@example.com", password: "first")
+  end
+
   private
 
   def assert_example_data
@@ -35,6 +46,14 @@ class SeedsTest < ActiveSupport::TestCase
     assert_equal 1, MonthlyReport.count
     assert_equal %w[completed draft paid], Settlement.order(:aasm_state).pluck(:aasm_state)
     assert_equal 1, Payment.count
+  end
+
+  def with_env(vars)
+    original = vars.keys.to_h { [ it, ENV[it] ] }
+    ENV.update(vars)
+    yield
+  ensure
+    ENV.update(original)
   end
 
   def as_development

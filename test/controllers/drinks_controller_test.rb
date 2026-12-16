@@ -1,6 +1,8 @@
 require "test_helper"
 
 class DrinksControllerTest < ActionDispatch::IntegrationTest
+  setup { sign_in_as users(:one) }
+
   test "index lists drinks" do
     drink = create_drink
 

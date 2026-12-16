@@ -16,6 +16,7 @@ gem "redcarpet" # Markdown processor (solely used to generate plaintext versions
 
 ## Utils
 gem "aasm"
+gem "bcrypt", "~> 3.1" # has_secure_password for the login
 gem "image_processing", ">= 1.2"
 gem "ruby-vips", "~> 2.0"
 gem "postmark-rails"
@@ -39,6 +40,7 @@ group :development, :test do
   gem "debug", platforms: %i[ mri windows ], require: "debug/prelude"
 
   gem "brakeman", require: false
+  gem "bundler-audit", require: false # Audits gems for known security defects (config/bundler-audit.yml ignores issues)
   gem "rubocop-rails-omakase", require: false # Omakase Ruby styling [https://github.com/rails/rubocop-rails-omakase/]
 end
 

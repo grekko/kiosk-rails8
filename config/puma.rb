@@ -44,7 +44,7 @@ on_booted do
   next unless Rails.env.production?
 
   Timeout.timeout(10) do
-    DeployMailer.booted(sha: ENV.fetch("KIOSK_SHA", "unknown")).deliver_now
+    DeployMailer.booted(sha: ENV.fetch("GIT_SHA", "unknown")).deliver_now
   end
 rescue => e
   Rails.logger.error("DeployMailer failed: #{e.full_message}")

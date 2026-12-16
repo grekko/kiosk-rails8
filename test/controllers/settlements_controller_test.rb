@@ -5,6 +5,8 @@ class SettlementsControllerTest < ActionDispatch::IntegrationTest
   include QueryCountHelpers
   include SolidQueueHelpers
 
+  setup { sign_in_as users(:one) }
+
   test "index runs the same number of queries for more settlements" do
     create_sendable_settlement
     few = count_queries { get settlements_path }
