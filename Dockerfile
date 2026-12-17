@@ -72,4 +72,6 @@ ENTRYPOINT ["/rails/bin/docker-entrypoint"]
 
 # Start server via Thruster by default, this can be overwritten at runtime
 EXPOSE 80
+# Thruster would log every URL with its raw query string, past filter_parameters.
+ENV LOG_REQUESTS=false
 CMD ["./bin/thrust", "./bin/rails", "server"]
