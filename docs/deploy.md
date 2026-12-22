@@ -11,7 +11,7 @@ Run on the Mac, from a clean checkout of `main`, with `grekko.dsm` on `main` as 
 3. builds and pushes `kiosk:<sha>` and `kiosk:latest` with `script/build` unless the registry has the tag already,
 4. pins `KIOSK_TAG=<sha>` in `grekko.dsm/portainer-stacks/kiosk/.env` under a lock shared by every app's deploy, and pushes it; a newer pin is never replaced by an older sha.
 
-`script/build` builds from a `git archive` of the commit, not the working tree, for `linux/amd64`, with `RUBY_VERSION` from `.ruby-version`, `GIT_SHA` (Sentry's release and the deploy mail's subject) and the label `org.opencontainers.image.source`, which `nas-status kiosk` compares with `main`.
+`script/build` builds from a `git archive` of the commit, not the working tree, for `linux/amd64`, with `RUBY_VERSION` from `.ruby-version`, `GIT_SHA` (Sentry's release) and the label `org.opencontainers.image.source`, which `nas-status kiosk` compares with `main`.
 
 A deploy is done when `~/.claude/skills/rails-nas-app/nas-status kiosk` exits 0.
 
