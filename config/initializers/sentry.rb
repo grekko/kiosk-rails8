@@ -1,8 +1,7 @@
 # Sentry error tracking with sentry-rails 7.3 / sentry-ruby 7.3 (blueprint rails-nas-app, from grekko.invoicing ADR-012).
 #
-# DSN from the SENTRY_DSN stack env (moves to credentials later). Production only: with one credentials file the
-# DSN is there in dev and test too, and the dev server, test suite and any script that
-# loads config/environment would report to the production project.
+# DSN from the SENTRY_DSN stack env for now. Production only, so the dev server, test suite
+# and any script that loads config/environment never report to the production project.
 # Param filtering and the scrubbers sit above the production guard: sensitive fields never
 # reach logs either, and test/initializers/sentry_scrub_test.rb can reach the scrubbers.
 
@@ -14,6 +13,7 @@ SENTRY_PII_PARAMS = %w[
   first_name last_name name
   street city postal_code country
   iban bic
+  access_uuid
 ].freeze
 
 Rails.application.config.filter_parameters |= SENTRY_PII_PARAMS.map(&:to_sym)
@@ -24,9 +24,12 @@ Rails.application.config.filter_parameters |= SENTRY_PII_PARAMS.map(&:to_sym)
 SENTRY_IBAN_REGEX  = /(?<![A-Za-z\d])[A-Z]{2}\d{2}[A-Z0-9]{10,30}(?![A-Za-z\d])/
 SENTRY_EMAIL_REGEX = /[\w.+-]+@[\w.-]+\.\w{2,}/
 
+# Links that work without a login: the client page, email tracking, attachments (with file name).
+SENTRY_LINK_REGEX = %r{(/external/|/rails/active_storage/)[^?#\s"]+}
+
 SENTRY_SCRUB = lambda do |value|
   case value
-  when String then value.gsub(SENTRY_IBAN_REGEX, "[iban]").gsub(SENTRY_EMAIL_REGEX, "[email]")
+  when String then value.gsub(SENTRY_IBAN_REGEX, "[iban]").gsub(SENTRY_EMAIL_REGEX, "[email]").gsub(SENTRY_LINK_REGEX, '\\1[filtered]')
   when Hash then value.transform_values { |v| SENTRY_SCRUB.call(v) }
   when Array then value.map { |v| SENTRY_SCRUB.call(v) }
   else value
@@ -35,8 +38,10 @@ end
 
 SENTRY_BEFORE_SEND = lambda do |event, _hint|
   # A failed `bin/rails runner` (an agent's ad-hoc check via nas-exec) is no production error.
-  return nil if %w[runner application.runner.railties].include?(event.tags[:source])
+  return nil if event.tags[:source] == "runner"
 
+  event.request.url = SENTRY_SCRUB.call(event.request.url) if event.request
+  event.transaction = SENTRY_SCRUB.call(event.transaction)
   event.message = SENTRY_SCRUB.call(event.message) # capture_message text
   event.exception&.values&.each { |ex| ex.value = SENTRY_SCRUB.call(ex.value) }
   # Active Support breadcrumbs carry their content in data (send_file: data.path)
@@ -47,6 +52,21 @@ SENTRY_BEFORE_SEND = lambda do |event, _hint|
   event
 end
 
+SENTRY_CONFIGURE = lambda do |config|
+  # Baked into the image at build time as the short git SHA.
+  config.release = ENV["KIOSK_SHA"].presence
+  config.environment = Rails.env
+  config.breadcrumbs_logger = [ :active_support_logger, :http_logger ]
+  # No tracing. The default data_collection sends no IPs, cookies, bodies or user data;
+  # request headers (User-Agent, Referer with its query string, ...) are switched off here.
+  config.data_collection.http_headers.request.mode = :off
+
+  # sentry-rails ships Rails logs by default and before_send doesn't scrub them
+  config.rails.structured_logging.enabled = false
+
+  config.before_send = SENTRY_BEFORE_SEND
+end
+
 return unless Rails.env.production?
 
 dsn = ENV["SENTRY_DSN"]
@@ -54,14 +74,5 @@ return if dsn.blank?
 
 Sentry.init do |config|
   config.dsn = dsn
-  # Baked into the image at build time as the short git SHA.
-  config.release = ENV["KIOSK_SHA"].presence
-  config.environment = Rails.env
-  config.breadcrumbs_logger = [ :active_support_logger, :http_logger ]
-  # No tracing. The default data_collection already sends no IPs, cookies, bodies or user data.
-
-  # sentry-rails ships Rails logs by default and before_send doesn't scrub them
-  config.rails.structured_logging.enabled = false
-
-  config.before_send = SENTRY_BEFORE_SEND
+  SENTRY_CONFIGURE.call(config)
 end
