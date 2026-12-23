@@ -57,5 +57,6 @@ ENTRYPOINT ["/rails/bin/docker-entrypoint"]
 
 # Non-root can't bind :80, so Thruster listens on 3001 and proxies to Puma on 3002
 EXPOSE 3001
-ENV HTTP_PORT=3001 TARGET_PORT=3002
+# LOG_REQUESTS=false: Thruster would log every URL with its raw query string, past filter_parameters
+ENV HTTP_PORT=3001 TARGET_PORT=3002 LOG_REQUESTS=false
 CMD ["./bin/thrust", "./bin/rails", "server"]
