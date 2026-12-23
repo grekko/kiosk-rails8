@@ -15,6 +15,20 @@ class External::SettlementTrackingControllerTest < ActionDispatch::IntegrationTe
     assert_redirected_to external_client_url(@client.access_uuid)
   end
 
+  test "logs the redirect without the client uuid" do
+    io = StringIO.new
+    previous = ActionController::Base.logger
+    ActionController::Base.logger = Logger.new(io)
+    begin
+      get external_settlement_tracking_path(tracking_token)
+    ensure
+      ActionController::Base.logger = previous
+    end
+
+    assert_match "Redirected to [FILTERED]", io.string
+    assert_not_includes io.string, @client.access_uuid
+  end
+
   test "records the first open and notifies once" do
     assert_enqueued_emails 1 do
       get external_settlement_tracking_path(tracking_token)

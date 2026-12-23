@@ -1,6 +1,8 @@
 require "test_helper"
 
 class InventoryControllerTest < ActionDispatch::IntegrationTest
+  setup { sign_in_as users(:one) }
+
   test "show lists each drink with its remaining count" do
     drink = Drink.create!(name: "Pils-#{SecureRandom.hex(4)}", price_in_cents: 150)
     Order.create!(ordered_at: Time.current).positions.create!(drink:, amount: 20, price_in_cents: 2400, deposit_in_cents: 300)

@@ -1,6 +1,8 @@
 require "test_helper"
 
 class SettlementPositionsControllerTest < ActionDispatch::IntegrationTest
+  setup { sign_in_as users(:one) }
+
   test "create prices the position from the settlement price valid on the settlement date" do
     settlement = create_settlement(generated_at: Date.new(2026, 1, 31))
     drink = Drink.create!(name: "Pils-#{SecureRandom.hex(4)}", price_in_cents: 150)

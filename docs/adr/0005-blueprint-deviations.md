@@ -1,0 +1,10 @@
+# Deviations from the rails-nas-app Blueprint
+
+Status: accepted, 2026-12-16
+
+Kiosk was retrofitted to the Blueprint on 2026-12-16. Where it still differs:
+
+- **Names on the NAS.** The repo is `grekko/kiosk-rails8` and the data folder `/volume1/docker/grekko.kiosk-rails8`, not `kiosk`. Renaming either moves the SQLite files and the backup paths for no gain; the image, the grekko/dsm folder, the stack (`gitops-kiosk`) and, once the stack change is deployed, the container (`kiosk`) carry the Blueprint's name.
+- **Depfu updates the gems**, not Dependabot version updates: `.github/dependabot.yml` has only the Blueprint's weekly grouped Actions block. Depfu already opens Kiosk's gem PRs, security ones included; two bots would open each bump twice. Dependabot security updates are on as well.
+
+Deploys run from the Mac with `bin/deploy`, as the Blueprint has it; this supersedes ADR 0002.

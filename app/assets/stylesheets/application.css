@@ -87,6 +87,28 @@ header nav ol {
   padding-left: 0;
 }
 
+/* "Sign out" is a button_to (DELETE) that looks like the nav links beside it. */
+header nav form {
+  display: inline;
+  margin: 0;
+}
+header nav [type="submit"] {
+  width: auto;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--pico-primary);
+  font: inherit;
+  text-decoration: var(--pico-text-decoration);
+  text-underline-offset: 0.125em;
+  cursor: pointer;
+}
+header nav [type="submit"]:is(:hover, :focus-visible) {
+  background: none;
+  color: var(--pico-primary-hover);
+}
+
 @media (max-width: 768px) {
   .table-wrap :is(th, td) {
     padding: 0.4rem 0.5rem;

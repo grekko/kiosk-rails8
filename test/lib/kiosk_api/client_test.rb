@@ -5,7 +5,7 @@ class KioskApi::ClientTest < ActiveSupport::TestCase
   test "requires a token" do
     error = assert_raises(KioskApi::Error) { KioskApi::Client.new(url: "http://example.com", token: nil) }
 
-    assert_match "Set API_TOKEN", error.message
+    assert_match "kiosk-api-token", error.message
   end
 
   test "get sends the bearer token and returns the unwrapped payload" do
@@ -15,7 +15,7 @@ class KioskApi::ClientTest < ActiveSupport::TestCase
       assert_equal [ { "id" => 1, "name" => "Alice" } ], client(url).clients(active: true)
     end
 
-    assert_equal "GET /api/clients?active=true HTTP/1.1", request[:line]
+    assert_equal "GET /api/v1/clients?active=true HTTP/1.1", request[:line]
     assert_equal "Bearer test-token", request[:headers]["authorization"]
   end
 
@@ -31,7 +31,7 @@ class KioskApi::ClientTest < ActiveSupport::TestCase
       assert_equal 42, settlement["id"]
     end
 
-    assert_equal "POST /api/settlements HTTP/1.1", request[:line]
+    assert_equal "POST /api/v1/settlements HTTP/1.1", request[:line]
     assert_equal "application/json", request[:headers]["content-type"]
     assert_equal(
       { "settlement" => {
@@ -47,13 +47,13 @@ class KioskApi::ClientTest < ActiveSupport::TestCase
       client(url).send_settlement_email(42)
     end
 
-    assert_equal "POST /api/settlements/42/send_email HTTP/1.1", request[:line]
+    assert_equal "POST /api/v1/settlements/42/send_email HTTP/1.1", request[:line]
 
     request = serve(body: { settlement: { id: 42, state: "draft" } }.to_json) do |url|
       assert_equal "draft", client(url).reopen_settlement(42)["state"]
     end
 
-    assert_equal "POST /api/settlements/42/reopen HTTP/1.1", request[:line]
+    assert_equal "POST /api/v1/settlements/42/reopen HTTP/1.1", request[:line]
   end
 
   test "monthly report actions hit the nested routes" do
@@ -61,13 +61,13 @@ class KioskApi::ClientTest < ActiveSupport::TestCase
       assert_equal "completed", client(url).complete_monthly_report(4)["state"]
     end
 
-    assert_equal "POST /api/monthly_reports/4/complete HTTP/1.1", request[:line]
+    assert_equal "POST /api/v1/monthly_reports/4/complete HTTP/1.1", request[:line]
 
     request = serve(body: { monthly_reports: [] }.to_json) do |url|
       client(url).monthly_reports(state: "draft")
     end
 
-    assert_equal "GET /api/monthly_reports?state=draft HTTP/1.1", request[:line]
+    assert_equal "GET /api/v1/monthly_reports?state=draft HTTP/1.1", request[:line]
   end
 
   test "delete_position tolerates an empty response body" do
@@ -75,13 +75,13 @@ class KioskApi::ClientTest < ActiveSupport::TestCase
       assert client(url).delete_position(42, 91)
     end
 
-    assert_equal "DELETE /api/settlements/42/positions/91 HTTP/1.1", request[:line]
+    assert_equal "DELETE /api/v1/settlements/42/positions/91 HTTP/1.1", request[:line]
   end
 
   test "defaults to production when no url is set" do
     client = KioskApi::Client.new(url: "", token: "x")
 
-    assert_equal "https://kiosk.grekko.de/api/", client.instance_variable_get(:@base_uri).to_s
+    assert_equal "https://kiosk.grekko.de/api/v1/", client.instance_variable_get(:@base_uri).to_s
   end
 
   test "a trailing slash on the url does not double the path separator" do
@@ -89,7 +89,7 @@ class KioskApi::ClientTest < ActiveSupport::TestCase
       client("#{url}/").clients
     end
 
-    assert_equal "GET /api/clients HTTP/1.1", request[:line]
+    assert_equal "GET /api/v1/clients HTTP/1.1", request[:line]
   end
 
   test "update_position patches the nested position payload" do
@@ -97,7 +97,7 @@ class KioskApi::ClientTest < ActiveSupport::TestCase
       client(url).update_position(42, 91, amount: 5)
     end
 
-    assert_equal "PATCH /api/settlements/42/positions/91 HTTP/1.1", request[:line]
+    assert_equal "PATCH /api/v1/settlements/42/positions/91 HTTP/1.1", request[:line]
     assert_equal({ "position" => { "amount" => 5 } }, JSON.parse(request[:body]))
   end
 
@@ -106,7 +106,7 @@ class KioskApi::ClientTest < ActiveSupport::TestCase
       client(url).settlements(client_id: 3)
     end
 
-    assert_equal "GET /api/settlements?client_id=3 HTTP/1.1", request[:line]
+    assert_equal "GET /api/v1/settlements?client_id=3 HTTP/1.1", request[:line]
   end
 
   test "update_settlement patches the given attributes" do
@@ -114,7 +114,7 @@ class KioskApi::ClientTest < ActiveSupport::TestCase
       client(url).update_settlement(42, paid_at: "2026-02-01")
     end
 
-    assert_equal "PATCH /api/settlements/42 HTTP/1.1", request[:line]
+    assert_equal "PATCH /api/v1/settlements/42 HTTP/1.1", request[:line]
     assert_equal({ "settlement" => { "paid_at" => "2026-02-01" } }, JSON.parse(request[:body]))
   end
 
@@ -123,7 +123,7 @@ class KioskApi::ClientTest < ActiveSupport::TestCase
       assert_equal 91, client(url).add_position(42, drink_id: 7, amount: 3)["id"]
     end
 
-    assert_equal "POST /api/settlements/42/positions HTTP/1.1", request[:line]
+    assert_equal "POST /api/v1/settlements/42/positions HTTP/1.1", request[:line]
     assert_equal({ "position" => { "drink_id" => 7, "amount" => 3 } }, JSON.parse(request[:body]))
   end
 

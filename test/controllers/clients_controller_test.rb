@@ -3,6 +3,8 @@ require "test_helper"
 class ClientsControllerTest < ActionDispatch::IntegrationTest
   include QueryCountHelpers
 
+  setup { sign_in_as users(:one) }
+
   test "index runs the same number of queries for more clients and settlements" do
     add_settlements(create_client, 1)
     few = count_queries { get clients_path }

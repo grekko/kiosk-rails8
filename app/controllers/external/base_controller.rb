@@ -1,3 +1,4 @@
+# Pages a Client reaches through their private link, without a login (docs/adr/0003).
 class External::BaseController < ApplicationController
-  skip_before_action :basic_auth
+  allow_unauthenticated_access
 end

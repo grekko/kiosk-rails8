@@ -1,6 +1,8 @@
 require "test_helper"
 
 class PaymentsControllerTest < ActionDispatch::IntegrationTest
+  setup { sign_in_as users(:one) }
+
   test "new renders the form prefilled with the outstanding amount" do
     client = Client.create!(name: "Payer-#{SecureRandom.hex(4)}")
     completed_settlement(client, 1000)
