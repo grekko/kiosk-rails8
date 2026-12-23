@@ -79,6 +79,7 @@ GEM
       uri (>= 0.13.1)
     ast (2.4.3)
     base64 (0.3.0)
+    bcrypt (3.1.22)
     bigdecimal (4.1.3)
     bindex (0.8.1)
     bootsnap (1.27.0)
@@ -86,6 +87,9 @@ GEM
     brakeman (8.1.1)
       racc
     builder (3.3.0)
+    bundler-audit (0.9.3)
+      bundler (>= 1.2.0)
+      thor (~> 1.0)
     chunky_png (1.4.0)
     concurrent-ruby (1.3.8)
     connection_pool (3.0.3)
@@ -367,8 +371,10 @@ PLATFORMS
 
 DEPENDENCIES
   aasm
+  bcrypt (~> 3.1)
   bootsnap
   brakeman
+  bundler-audit
   debug
   image_processing (>= 1.2)
   importmap-rails

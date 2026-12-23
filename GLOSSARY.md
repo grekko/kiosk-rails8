@@ -52,5 +52,9 @@ The sum of a Client's completed, unpaid Settlements (German: "Deckel", the Clien
 
 ## Access
 
+**User**:
+Someone who signs in to the admin UI with an email address and password. Users come from `seed_users` in the credentials; Clients never sign in.
+_Avoid_: Client (a Client only sees the Client Page)
+
 **API token**:
-The one shared secret that grants full access to the `/api` JSON API. There is no per-Client scoping, so treat it like the admin password.
+The one shared secret (`internal_api.token`) that grants full access to the `/api/v1` JSON API. There is no per-Client scoping, so treat it like the admin password.

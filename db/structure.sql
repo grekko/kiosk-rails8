@@ -60,7 +60,16 @@ FOREIGN KEY ("client_id")
   REFERENCES "clients" ("id")
 );
 CREATE INDEX "index_payments_on_client_id" ON "payments" ("client_id");
+CREATE TABLE "users" ("id" integer PRIMARY KEY AUTOINCREMENT NOT NULL, "email_address" varchar NOT NULL, "password_digest" varchar NOT NULL, "created_at" datetime(6) NOT NULL, "updated_at" datetime(6) NOT NULL);
+CREATE UNIQUE INDEX "index_users_on_email_address" ON "users" ("email_address");
+CREATE TABLE "sessions" ("id" integer PRIMARY KEY AUTOINCREMENT NOT NULL, "user_id" integer NOT NULL, "ip_address" varchar, "user_agent" varchar, "created_at" datetime(6) NOT NULL, "updated_at" datetime(6) NOT NULL, CONSTRAINT "fk_rails_758836b4f0"
+FOREIGN KEY ("user_id")
+  REFERENCES "users" ("id")
+);
+CREATE INDEX "index_sessions_on_user_id" ON "sessions" ("user_id");
 INSERT INTO "schema_migrations" (version) VALUES
+('20261216055910'),
+('20261216055909'),
 ('20260811104058'),
 ('20260517000000'),
 ('20260108174900'),

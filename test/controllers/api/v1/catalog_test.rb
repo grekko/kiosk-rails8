@@ -1,15 +1,13 @@
 require "test_helper"
 
-class Api::CatalogTest < ActionDispatch::IntegrationTest
+class Api::V1::CatalogTest < ActionDispatch::IntegrationTest
   include ApiHelpers
 
   test "drinks index exposes the price used for settlement positions" do
     drink = Drink.create!(name: "Pils-#{SecureRandom.hex(4)}", price_in_cents: 120)
     drink.settlement_prices.create!(price_in_cents: 150, valid_from: 1.day.ago)
 
-    with_api_token do
-      get api_drinks_path, headers: api_headers
-    end
+    get api_v1_drinks_path, headers: api_headers
 
     assert_response :success
     payload = response.parsed_body["drinks"].find { |entry| entry["id"] == drink.id }
@@ -21,9 +19,7 @@ class Api::CatalogTest < ActionDispatch::IntegrationTest
     older = MonthlyReport.create!(title: "January")
     newer = MonthlyReport.create!(title: "February")
 
-    with_api_token do
-      get api_monthly_reports_path, headers: api_headers
-    end
+    get api_v1_monthly_reports_path, headers: api_headers
 
     assert_response :success
     ids = response.parsed_body["monthly_reports"].map { |entry| entry["id"] }

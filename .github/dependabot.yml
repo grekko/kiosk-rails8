@@ -1,7 +1,12 @@
+# Actions only, one grouped PR a week for minor and patch bumps (majors come one PR each).
+# Gems are updated by Depfu (docs/adr/0005); Dependabot security updates are on for the repo.
 version: 2
 updates:
 - package-ecosystem: github-actions
   directory: "/"
   schedule:
-    interval: daily
+    interval: weekly
   open-pull-requests-limit: 10
+  groups:
+    actions:
+      update-types: [minor, patch]

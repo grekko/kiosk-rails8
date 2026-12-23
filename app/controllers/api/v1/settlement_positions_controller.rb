@@ -1,4 +1,4 @@
-class Api::SettlementPositionsController < Api::BaseController
+class Api::V1::SettlementPositionsController < Api::InternalController
   before_action :set_settlement
   before_action :set_position, only: %i[ update destroy ]
 

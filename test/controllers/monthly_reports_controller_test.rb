@@ -1,6 +1,8 @@
 require "test_helper"
 
 class MonthlyReportsControllerTest < ActionDispatch::IntegrationTest
+  setup { sign_in_as users(:one) }
+
   setup do
     @report = MonthlyReport.create!(title: "Report-#{SecureRandom.hex(4)}")
   end

@@ -13,18 +13,26 @@ require "uri"
 #   client.reopen_settlement(settlement["id"])
 #   client.send_settlement_email(settlement["id"])
 #
-# The token comes from ENV["API_TOKEN"], the host from ENV["KIOSK_API_URL"]
-# (defaults to production).
+# The token comes from ENV["API_TOKEN"], else from the Mac's Keychain item
+# kiosk-api-token; the host from ENV["KIOSK_API_URL"] (defaults to production).
 module KioskApi
   class Client
     DEFAULT_URL = "https://kiosk.grekko.de".freeze
+    KEYCHAIN_ITEM = "kiosk-api-token".freeze
 
-    def initialize(url: ENV["KIOSK_API_URL"], token: ENV["API_TOKEN"])
+    # The token never reaches argv or the output: `security` prints it to our pipe.
+    def self.keychain_token
+      IO.popen([ "security", "find-generic-password", "-s", KEYCHAIN_ITEM, "-w" ], err: File::NULL, &:read).strip
+    rescue SystemCallError
+      nil
+    end
+
+    def initialize(url: ENV["KIOSK_API_URL"], token: ENV["API_TOKEN"] || self.class.keychain_token)
       @token = token.to_s
-      raise Error, "No API token. Set API_TOKEN (see docs/api.md)." if @token.empty?
+      raise Error, "No API token. Add the Keychain item #{KEYCHAIN_ITEM} or set API_TOKEN (see docs/api.md)." if @token.empty?
 
       url = DEFAULT_URL if url.to_s.empty?
-      @base_uri = URI.parse("#{url.chomp("/")}/api/")
+      @base_uri = URI.parse("#{url.chomp("/")}/api/v1/")
     end
 
     def clients(active: nil)

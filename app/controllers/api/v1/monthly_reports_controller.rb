@@ -1,4 +1,4 @@
-class Api::MonthlyReportsController < Api::BaseController
+class Api::V1::MonthlyReportsController < Api::InternalController
   before_action :set_monthly_report, only: %i[ complete reopen ]
 
   def index

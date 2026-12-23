@@ -1,3 +1,14 @@
+# Creates missing accounts; existing ones (and their passwords) are left alone.
+# Runs on every container boot (bin/docker-entrypoint). Accounts come from `seed_users`
+# (email: password) in the encrypted credentials. Locally, SEED_USERS adds more:
+#   SEED_USERS="me@example.com:secret" bin/rails db:seed
+users = Rails.application.credentials.seed_users.to_h.transform_keys(&:to_s)
+users.merge!(ENV.fetch("SEED_USERS", "").split.to_h { it.split(":", 2) })
+
+users.each do |email, password|
+  User.find_or_create_by!(email_address: email) { it.password = password }
+end
+
 # Made-up example data so a fresh development database shows something on every admin page.
 # Development only; skipped once any Drink exists, so running db:seed again adds nothing.
 return unless Rails.env.development?

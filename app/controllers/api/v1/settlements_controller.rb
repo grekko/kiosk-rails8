@@ -1,4 +1,4 @@
-class Api::SettlementsController < Api::BaseController
+class Api::V1::SettlementsController < Api::InternalController
   before_action :set_settlement, only: %i[ show update complete reopen send_email ]
 
   def index

@@ -1,6 +1,6 @@
 # Sentry error tracking with sentry-rails 7.3 / sentry-ruby 7.3 (blueprint rails-nas-app, from grekko.invoicing ADR-012).
 #
-# DSN from the SENTRY_DSN stack env for now. Production only, so the dev server, test suite
+# DSN from credentials (`sentry_dsn`). Production only, so the dev server, test suite
 # and any script that loads config/environment never report to the production project.
 # Param filtering and the scrubbers sit above the production guard: sensitive fields never
 # reach logs either, and test/initializers/sentry_scrub_test.rb can reach the scrubbers.
@@ -54,7 +54,7 @@ end
 
 SENTRY_CONFIGURE = lambda do |config|
   # Baked into the image at build time as the short git SHA.
-  config.release = ENV["KIOSK_SHA"].presence
+  config.release = ENV["GIT_SHA"].presence
   config.environment = Rails.env
   config.breadcrumbs_logger = [ :active_support_logger, :http_logger ]
   # No tracing. The default data_collection sends no IPs, cookies, bodies or user data;
@@ -69,7 +69,7 @@ end
 
 return unless Rails.env.production?
 
-dsn = ENV["SENTRY_DSN"]
+dsn = Rails.application.credentials.sentry_dsn
 return if dsn.blank?
 
 Sentry.init do |config|

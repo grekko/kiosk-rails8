@@ -1,4 +1,4 @@
-class Api::DrinksController < Api::BaseController
+class Api::V1::DrinksController < Api::InternalController
   def index
     drinks = Drink.includes(:settlement_prices).order(:name)
 

@@ -1,0 +1,113 @@
+#!/bin/sh
+# The deploy, run on the Mac (the Project's deploy command; its Orchestrator runs it with `cc deploy --project` after each
+# merge): waits for CI on HEAD to pass, builds and pushes the image unless the registry has it, then pins KIOSK_TAG in
+# grekko.dsm (sibling checkout) and pushes it. Portainer redeploys on its next git poll (every minute).
+# Rollback: pin an older sha the same way. Placeholders: kiosk, KIOSK.
+set -e
+
+STACK_REPO="$(cd "$(dirname "$0")/../../grekko.dsm" && pwd)"
+STACK_ENV_PATH="portainer-stacks/kiosk/.env"
+STACK_ENV="$STACK_REPO/$STACK_ENV_PATH"
+# Shared by every deploy that pins in grekko.dsm: two at once race on its main and FETCH_HEAD.
+STACK_LOCK="$STACK_REPO/.git/deploy.lock"
+REGISTRY="diskstation.tail9a6aa.ts.net:5005"
+
+if [ -z "$DEPLOY_STACK_LOCKED" ]; then
+  if ! git diff --quiet HEAD; then
+    echo "Working tree dirty — commit before deploying." >&2
+    exit 1
+  fi
+
+  if [ "$(git -C "$STACK_REPO" branch --show-current)" != main ]; then
+    echo "$STACK_REPO is not on main — check it out before deploying." >&2
+    exit 1
+  fi
+
+  # HEAD can move at any time (cc merge shares this checkout): this one reading is the sha for the whole deploy,
+  # handed to script/build and to the rerun under the lock.
+  DEPLOY_SHA="$(git rev-parse --short HEAD)"
+  export DEPLOY_SHA
+
+  # A red main never goes live (grekko.depot): the newest ci.yml run on this commit decides. Success deploys, any other
+  # finished run refuses, a running one is waited for (20m at most). No run after a minute (a commit not on GitHub, gh
+  # offline) deploys with a warning. DEPLOY_IGNORE_CI=1 bin/deploy skips the gate.
+  if [ -z "$DEPLOY_IGNORE_CI" ]; then
+    FULL_SHA="$(git rev-parse "$DEPLOY_SHA")"
+    WAITED=0
+    while :; do
+      CI="$(gh run list --commit "$FULL_SHA" --workflow ci.yml --limit 1 \
+        --json status,conclusion --jq '.[] | "\(.status) \(.conclusion)"' 2>/dev/null || true)"
+      case "$CI" in
+        "completed success") break ;;
+        completed*)
+          echo "CI on $DEPLOY_SHA ended ${CI#completed }: not deploying. Fix main, or deploy it anyway with" \
+            "DEPLOY_IGNORE_CI=1 bin/deploy." >&2
+          exit 1 ;;
+        "") if [ "$WAITED" -ge 60 ]; then echo "No CI run found for $DEPLOY_SHA: deploying anyway." >&2; break; fi ;;
+        *) if [ "$WAITED" -ge 1200 ]; then
+             echo "CI on $DEPLOY_SHA still ${CI% *} after 20m: not deploying. Rerun bin/deploy once it finishes." >&2
+             exit 1
+           fi ;;
+      esac
+      [ "$WAITED" -gt 0 ] || echo "Waiting for CI on $DEPLOY_SHA (${CI:-no run yet})." >&2
+      sleep 30
+      WAITED=$((WAITED + 30))
+    done
+  fi
+
+  # Only the registry proves the image exists: a pin in .env proves nothing. Any failure here means build.
+  docker manifest inspect "$REGISTRY/kiosk:$DEPLOY_SHA" >/dev/null 2>&1 || "$(dirname "$0")/../script/build"
+
+  # The pin step reruns this script under the lock; lockf releases it when the holder dies, even on kill -9.
+  DEPLOY_STACK_LOCKED=1 exec lockf -k -t 600 "$STACK_LOCK" "$0" "$@"
+fi
+
+SHA="${DEPLOY_SHA:?}"
+
+sync_stack() {
+  git -C "$STACK_REPO" fetch --quiet origin main && git -C "$STACK_REPO" rebase --quiet origin/main
+}
+
+sync_stack
+
+# After the fetch: a stack added by a PR the local clone lacks is found by sync_stack, not reported missing.
+if ! grep -q '^KIOSK_TAG=' "$STACK_ENV"; then
+  echo "No KIOSK_TAG line in $STACK_ENV — seed it first." >&2
+  exit 1
+fi
+
+# A slower deploy of an older sha must not undo a newer pin made while it was building, if that pin has its image.
+PINNED="$(sed -n 's/^KIOSK_TAG=//p' "$STACK_ENV")"
+HEAD_NOW="$(git rev-parse --short HEAD)"
+if [ "$PINNED" != "$SHA" ] && git merge-base --is-ancestor "$SHA" "$PINNED" 2>/dev/null &&
+  docker manifest inspect "$REGISTRY/kiosk:$PINNED" >/dev/null 2>&1; then
+  echo "$STACK_ENV_PATH pins $PINNED, newer than $SHA: keeping it." >&2
+  SHA="$PINNED"
+elif [ "$HEAD_NOW" != "$SHA" ]; then
+  echo "HEAD moved to $HEAD_NOW during this deploy: pinning $SHA, the sha built. $HEAD_NOW goes out with the next deploy." >&2
+fi
+
+if ! grep -q "^KIOSK_TAG=$SHA\$" "$STACK_ENV"; then
+  sed -i.bak -E "s|^KIOSK_TAG=.*|KIOSK_TAG=$SHA|" "$STACK_ENV"
+  rm -f "$STACK_ENV.bak"
+  git -C "$STACK_REPO" commit -m "Deploy kiosk $SHA" -- "$STACK_ENV_PATH"
+fi
+
+# Pinned only counts once it is on origin: a pin stranded by a failed push gets pushed, not skipped.
+if [ "$(git -C "$STACK_REPO" rev-list --count origin/main..HEAD)" -eq 0 ]; then
+  echo "$STACK_ENV_PATH already pinned to $SHA — nothing to deploy." >&2
+  exit 0
+fi
+
+# One retry: a push can fail on a GitHub blip. A pin left unpushed is picked up by a rerun.
+git -C "$STACK_REPO" push --quiet origin HEAD:main || {
+  echo "Push to grekko.dsm failed — retrying in 30s." >&2
+  sleep 30
+  sync_stack && git -C "$STACK_REPO" push --quiet origin HEAD:main
+} || {
+  echo "Push to grekko.dsm failed again; the pin is committed locally. Rerun bin/deploy to push it." >&2
+  exit 1
+}
+
+echo
+echo "Pushed kiosk:$SHA. Portainer will redeploy on its next git poll."

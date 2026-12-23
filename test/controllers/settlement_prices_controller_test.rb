@@ -1,6 +1,8 @@
 require "test_helper"
 
 class SettlementPricesControllerTest < ActionDispatch::IntegrationTest
+  setup { sign_in_as users(:one) }
+
   test "index lists active prices only" do
     active = create_price(price_in_cents: 120)
     inactive = create_price(price_in_cents: 130)
