@@ -1,7 +1,34 @@
 require "test_helper"
 
 class PaymentsControllerTest < ActionDispatch::IntegrationTest
+  include QueryCountHelpers
+
   setup { sign_in_as users(:one) }
+
+  test "index lists the newest payment first with its client, amount and date" do
+    older = Payment.create!(client: Client.create!(name: "Older-#{SecureRandom.hex(4)}"), amount_in_cents: 1000)
+    newer = Payment.create!(client: Client.create!(name: "Newer-#{SecureRandom.hex(4)}"), amount_in_cents: 2550)
+
+    get payments_path
+
+    assert_response :success
+    assert_select "#payments tbody tr", count: 2
+    assert_select "#payments tbody tr:first-child td:first-child", text: newer.client.name
+    assert_select "#payments tbody tr:first-child td.amount", text: "25,50 EUR"
+    assert_select "#payments tbody tr:first-child td", text: newer.created_at.to_date.iso8601
+    assert_select "#payments tbody tr:last-child td:first-child", text: older.client.name
+  end
+
+  test "index runs the same number of queries for more payments from different clients" do
+    Payment.create!(client: Client.create!(name: "Payer-#{SecureRandom.hex(4)}"), amount_in_cents: 1000)
+    few = count_queries { get payments_path }
+
+    3.times { Payment.create!(client: Client.create!(name: "Payer-#{SecureRandom.hex(4)}"), amount_in_cents: 1000) }
+    many = count_queries { get payments_path }
+
+    assert_response :success
+    assert_equal few, many
+  end
 
   test "new renders the form prefilled with the outstanding amount" do
     client = Client.create!(name: "Payer-#{SecureRandom.hex(4)}")
