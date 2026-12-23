@@ -1,6 +1,6 @@
 class External::SettlementTrackingController < External::BaseController
   def show
-    settlement = Settlement.find_signed(params[:id], purpose: :email_link)
+    settlement = Settlement.find_signed(params[:token], purpose: :email_link)
     return head :not_found if settlement.nil?
 
     if settlement.email_first_opened_at.nil?

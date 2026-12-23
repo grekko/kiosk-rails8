@@ -9,3 +9,9 @@ Rails.application.config.filter_parameters += [
 
 # Redirects to /external/client/<uuid> would log the uuid, which grants access without a login.
 Rails.application.config.filter_redirect << %r{/external/client/}
+
+# Rails' filtered_path only filters the query string; the uuid and tracking token sit in the path.
+# SENTRY_LINK_REGEX (config/initializers/sentry.rb) is the one pattern for login-free links.
+ActionDispatch::Request.prepend(Module.new do
+  def filtered_path = super.gsub(SENTRY_LINK_REGEX, '\1[FILTERED]')
+end)
