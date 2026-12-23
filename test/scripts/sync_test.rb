@@ -14,15 +14,17 @@ class SyncScriptTest < ActiveSupport::TestCase
     FileUtils.cp Rails.root.join("script/sync"), File.join(@dir, "app", "script", "sync")
 
     File.write(File.join(@bin, "ssh"), "#!/bin/sh\nshift 3\nexec sh -c \"$*\"\n")
+    File.write(File.join(@bin, "sudo"), "#!/bin/sh\nshift # -n\nexec \"$@\"\n")
     File.write(File.join(@bin, "rsync"), <<~SH)
       #!/bin/sh
       [ -z "$FAIL_RSYNC" ] || exit 23
+      n=$#
       for a in "$@"; do
-        case "$a" in -e) skip=1; continue ;; esac
+        case "$a" in -e) skip=1; continue ;; --rsync-path=*) continue ;; esac
         [ -z "$skip" ] || { skip=; continue; }
         set -- "$@" "${a#*:}"
       done
-      shift $(( $# / 2 ))
+      shift $n
       exec /usr/bin/rsync "$@"
     SH
     FileUtils.chmod(0o755, Dir[File.join(@bin, "*")])
@@ -32,10 +34,8 @@ class SyncScriptTest < ActiveSupport::TestCase
 
   test "an entry still in the -wal file arrives; old -wal and -shm of development are gone" do
     live = File.join(@nas, "production.sqlite3")
-    writer = IO.popen([ "sqlite3", live ], "r+")
-    writer.puts "pragma journal_mode=wal; pragma wal_autocheckpoint=0; create table t(v); insert into t values ('in the wal');"
-    writer.flush
-    sleep 0.5
+    writer = SQLite3::Database.new(live) # stays open: the entry stays in the -wal file
+    writer.execute_batch "pragma journal_mode=wal; pragma wal_autocheckpoint=0; create table t(v); insert into t values ('in the wal');"
     assert File.size(live + "-wal").positive?, "entry should be in the -wal file"
 
     File.write(File.join(@nas, "production_queue.sqlite3"), "queued emails")
@@ -47,24 +47,34 @@ class SyncScriptTest < ActiveSupport::TestCase
     status = run_sync
 
     assert status.success?
-    assert_equal "in the wal", `sqlite3 #{File.join(@storage, "development.sqlite3")} 'select v from t'`.strip
+    # before opening the copy: opening it would delete these files itself
     assert_not File.exist?(File.join(@storage, "development.sqlite3-wal"))
     assert_not File.exist?(File.join(@storage, "development.sqlite3-shm"))
+    copy = SQLite3::Database.new(File.join(@storage, "development.sqlite3"), readonly: true)
+    assert_equal "in the wal", copy.get_first_value("select v from t")
     assert_equal "file", File.read(File.join(@storage, "ab", "upload"))
     assert_not File.exist?(File.join(@storage, "production_queue.sqlite3")), "queue database stays on the NAS"
     assert_empty Dir.glob(File.join(@storage, ".sync.*"))
   ensure
+    copy&.close
     writer&.close
   end
 
   test "the snapshot is removed from the NAS afterwards, also when the download fails" do
     system("sqlite3", File.join(@nas, "production.sqlite3"), "create table t(v)", exception: true)
-    before = Dir.glob("/tmp/kiosk-sync.*")
 
-    run_sync
-    run_sync("FAIL_RSYNC" => "1")
+    [ {}, { "FAIL_RSYNC" => "1" } ].each do |env|
+      status = run_sync(env)
 
-    assert_equal before, Dir.glob("/tmp/kiosk-sync.*")
+      assert_not File.exist?("/tmp/kiosk-sync.#{status.pid}") # the script's $$
+    end
+  end
+
+  test "a missing database is reported" do
+    _out, err, status = run_sync_with_output
+
+    assert_not status.success?
+    assert_match "database missing or unreadable", err
   end
 
   test "a failed snapshot leaves the development database untouched" do
@@ -92,8 +102,11 @@ class SyncScriptTest < ActiveSupport::TestCase
   private
 
   def run_sync(env = {})
+    run_sync_with_output(env).last
+  end
+
+  def run_sync_with_output(env = {})
     env = { "PATH" => "#{@bin}:#{ENV['PATH']}", "SYNC_REMOTE_STORAGE" => @nas }.merge(env)
-    _out, _err, status = Open3.capture3(env, File.join(@dir, "app", "script", "sync"))
-    status
+    Open3.capture3(env, File.join(@dir, "app", "script", "sync"))
   end
 end

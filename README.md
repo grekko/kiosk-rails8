@@ -25,7 +25,7 @@ The admin UI asks for a login in every environment (ADR 0003). Users come from `
 
 ## Copy the live database
 
-`script/sync` copies production's data to this Mac, by hand and never automatically. It snapshots the database on the NAS first (SQLite's `.backup`, so entries still in the `-wal` file are included), downloads the snapshot and the uploaded files, and only then replaces `storage/development.sqlite3` and deletes its old `-wal` and `-shm` files. Production's cache, queue and cable databases stay behind. If the snapshot or download fails, the development database stays as it was; the snapshot on the NAS is removed either way. The test is `test/scripts/sync_test.rb`.
+`script/sync` copies production's data to this Mac, by hand and never automatically. It snapshots the database on the NAS first (SQLite's `.backup`, so entries still in the `-wal` file are included), downloads the snapshot and the uploaded files, and only then replaces `storage/development.sqlite3` and deletes its old `-wal` and `-shm` files. Production's cache, queue and cable databases stay behind. If the snapshot or download fails, the development database stays as it was; the snapshot on the NAS is removed either way. Restart a running development server afterwards: it keeps the old database open. The test is `test/scripts/sync_test.rb`.
 
 ## JSON API
 

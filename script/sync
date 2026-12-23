@@ -5,9 +5,9 @@
 # queue and cable databases stay behind. Run by hand; see README.md.
 set -eu
 
-host=${SYNC_HOST:-diskstation}
-remote_storage=${SYNC_REMOTE_STORAGE:-/volume1/docker/grekko.kiosk-rails8/storage}
-sqlite=${SYNC_SQLITE:-/usr/bin/sqlite3}
+host=diskstation
+remote_storage=${SYNC_REMOTE_STORAGE:-/volume1/docker/grekko.kiosk-rails8/storage} # the test points it elsewhere
+sqlite=/usr/bin/sqlite3
 snapshot_dir=/tmp/kiosk-sync.$$ # on the NAS
 
 cd "$(dirname "$0")/../storage"
@@ -20,16 +20,19 @@ cleanup() {
 }
 trap cleanup EXIT
 
+# The login (not-admin) can't read the storage folder: sudo -n can. The snapshot
+# folder belongs to the login, so the download and the cleanup need no sudo.
 ssh -p 222 "$host" "set -e
-  [ -s '$remote_storage/production.sqlite3' ]
+  sudo -n test -s '$remote_storage/production.sqlite3' || { echo 'database missing or unreadable on $host: $remote_storage/production.sqlite3' >&2; exit 1; }
   mkdir -m 700 '$snapshot_dir'
-  '$sqlite' '$remote_storage/production.sqlite3' \".backup '$snapshot_dir/snapshot.sqlite3'\"
+  sudo -n '$sqlite' '$remote_storage/production.sqlite3' \".backup '$snapshot_dir/snapshot.sqlite3'\"
+  sudo -n chown \"\$(id -u):\$(id -g)\" '$snapshot_dir/snapshot.sqlite3'
   [ \"\$('$sqlite' '$snapshot_dir/snapshot.sqlite3' 'pragma integrity_check')\" = ok ]"
 
 rsync -a -e "ssh -p 222" "$host:$snapshot_dir/snapshot.sqlite3" "$download/"
 
 # Uploaded files (Active Storage), no databases.
-rsync -a --progress --exclude '*.sqlite3*' -e "ssh -p 222" "$host:$remote_storage/" .
+rsync -a --progress --rsync-path="sudo -n /usr/bin/rsync" --exclude '*.sqlite3*' -e "ssh -p 222" "$host:$remote_storage/" .
 
 # Everything arrived: replace the development database completely.
 rm -f development.sqlite3-wal development.sqlite3-shm
