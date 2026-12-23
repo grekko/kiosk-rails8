@@ -70,18 +70,12 @@ class SyncScriptTest < ActiveSupport::TestCase
     end
   end
 
-  test "a missing database is reported" do
-    _out, err, status = run_sync_with_output
-
-    assert_not status.success?
-    assert_match "database missing or unreadable", err
-  end
-
   test "a failed snapshot leaves the development database untouched" do
     File.write(File.join(@storage, "development.sqlite3"), "mine")
     File.write(File.join(@storage, "development.sqlite3-wal"), "mine")
 
     assert_not run_sync.success? # no database on the NAS
+    assert_match "database missing or unreadable", @stderr
 
     assert_equal "mine", File.read(File.join(@storage, "development.sqlite3"))
     assert_equal "mine", File.read(File.join(@storage, "development.sqlite3-wal"))
@@ -101,12 +95,9 @@ class SyncScriptTest < ActiveSupport::TestCase
 
   private
 
-  def run_sync(env = {})
-    run_sync_with_output(env).last
-  end
-
-  def run_sync_with_output(env = {})
+  def run_sync(env = {}) # returns the status; the error output is left in @stderr
     env = { "PATH" => "#{@bin}:#{ENV['PATH']}", "SYNC_REMOTE_STORAGE" => @nas }.merge(env)
-    Open3.capture3(env, File.join(@dir, "app", "script", "sync"))
+    _out, @stderr, status = Open3.capture3(env, File.join(@dir, "app", "script", "sync"))
+    status
   end
 end
