@@ -23,6 +23,10 @@ The example data goes only into a development database without Drinks. If the se
 
 The admin UI asks for a login in every environment (ADR 0003). Users come from `seed_users` in the credentials, created by `bin/rails db:seed`; without the master key, add one with `SEED_USERS="me@example.com:secret" bin/rails db:seed`.
 
+## Copy the live database
+
+`script/sync` copies production's data to this Mac, by hand and never automatically. It snapshots the database on the NAS first (SQLite's `.backup`, so entries still in the `-wal` file are included), downloads the snapshot and the uploaded files, and only then replaces `storage/development.sqlite3` and deletes its old `-wal` and `-shm` files. Production's cache, queue and cable databases stay behind. If the snapshot or download fails, the development database stays as it was; the snapshot on the NAS is removed either way. The test is `test/scripts/sync_test.rb`.
+
 ## JSON API
 
 Clients and the settlement workflow (create, update, complete, mail) are also available as an internal JSON API under `/api/v1`, authenticated with a bearer token from the Rails credentials (`internal_api.token`).
