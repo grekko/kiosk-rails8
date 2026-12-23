@@ -1,6 +1,6 @@
 class PaymentsController < ApplicationController
   def index
-    @payments = Payment.newest_first.all
+    @payments = Payment.includes(:client).newest_first
   end
 
   def new
