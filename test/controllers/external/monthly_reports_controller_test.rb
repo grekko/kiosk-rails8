@@ -6,7 +6,7 @@ class External::MonthlyReportsControllerTest < ActionDispatch::IntegrationTest
     @report = MonthlyReport.create!(title: "January")
   end
 
-  test "is reachable without the basic auth the rest of the app requires" do
+  test "is reachable without the login the rest of the app requires" do
     get external_client_monthly_report_path(@client.access_uuid, @report)
 
     assert_response :success
