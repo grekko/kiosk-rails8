@@ -1,8 +1,39 @@
 #!/bin/sh
+# Copies the live database and the uploaded files from the NAS into storage/.
+# The database is snapshotted on the NAS first (SQLite's .backup, as in grekko/dsm
+# backup/backup.sh), so the copy has everything still in the -wal file. The cache,
+# queue and cable databases stay behind. Run by hand; see README.md.
+set -eu
 
-set -e
+host=diskstation
+remote_storage=${SYNC_REMOTE_STORAGE:-/volume1/docker/grekko.kiosk-rails8/storage} # the test points it elsewhere
+sqlite=/usr/bin/sqlite3
+snapshot_dir=/tmp/kiosk-sync.$$ # on the NAS
 
 cd "$(dirname "$0")/../storage"
 
-rsync -a --progress -e "ssh -p 222" diskstation:/volume1/docker/grekko.kiosk-rails8/storage/ .
-mv production.sqlite3 development.sqlite3
+# Same filesystem as development.sqlite3, so the final mv is atomic.
+download=$(mktemp -d "$PWD/.sync.XXXXXX")
+cleanup() {
+  rm -rf "$download"
+  ssh -p 222 "$host" "rm -rf '$snapshot_dir'" || echo "could not remove $host:$snapshot_dir" >&2
+}
+trap cleanup EXIT
+
+# The login (not-admin) can't read the storage folder: sudo -n can. The snapshot
+# folder belongs to the login, so the download and the cleanup need no sudo.
+ssh -p 222 "$host" "set -e
+  sudo -n test -s '$remote_storage/production.sqlite3' || { echo 'database missing or unreadable on $host: $remote_storage/production.sqlite3' >&2; exit 1; }
+  mkdir -m 700 '$snapshot_dir'
+  sudo -n '$sqlite' '$remote_storage/production.sqlite3' \".backup '$snapshot_dir/snapshot.sqlite3'\"
+  sudo -n chown \"\$(id -u):\$(id -g)\" '$snapshot_dir/snapshot.sqlite3'
+  [ \"\$('$sqlite' '$snapshot_dir/snapshot.sqlite3' 'pragma integrity_check')\" = ok ]"
+
+rsync -a -e "ssh -p 222" "$host:$snapshot_dir/snapshot.sqlite3" "$download/"
+
+# Uploaded files (Active Storage), no databases.
+rsync -a --progress --rsync-path="sudo -n /usr/bin/rsync" --exclude '*.sqlite3*' -e "ssh -p 222" "$host:$remote_storage/" .
+
+# Everything arrived: replace the development database completely.
+rm -f development.sqlite3-wal development.sqlite3-shm
+mv "$download/snapshot.sqlite3" development.sqlite3
