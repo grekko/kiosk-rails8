@@ -15,18 +15,22 @@ class External::SettlementTrackingControllerTest < ActionDispatch::IntegrationTe
     assert_redirected_to external_client_url(@client.access_uuid)
   end
 
-  test "logs the redirect without the client uuid" do
+  test "logs the flow tracking link, client page, monthly report without the uuid or token" do
     io = StringIO.new
-    previous = ActionController::Base.logger
-    ActionController::Base.logger = Logger.new(io)
+    logger = Logger.new(io, level: :info)
+    Rails.logger.broadcast_to(logger) # the Rack logger writes "Started GET"
     begin
       get external_settlement_tracking_path(tracking_token)
+      follow_redirect!
+      get external_client_monthly_report_path(@client.access_uuid, @report)
     ensure
-      ActionController::Base.logger = previous
+      Rails.logger.stop_broadcasting_to(logger)
     end
 
     assert_match "Redirected to [FILTERED]", io.string
+    assert_match "Started GET", io.string
     assert_not_includes io.string, @client.access_uuid
+    assert_not_includes io.string, tracking_token
   end
 
   test "records the first open and notifies once" do
