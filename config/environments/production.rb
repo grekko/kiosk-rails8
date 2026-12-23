@@ -40,6 +40,9 @@ Rails.application.configure do
   # Change to "debug" to log everything (including potentially personally-identifiable information!)
   config.log_level = ENV.fetch("RAILS_LOG_LEVEL", "info")
 
+  # A RoutingError message holds the raw path, so /external/client/<uuid>/foo would log the uuid.
+  config.action_dispatch.log_rescued_responses = false
+
   # Prevent health checks from clogging up the logs.
   config.silence_healthcheck_path = "/up"
 

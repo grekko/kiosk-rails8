@@ -4,11 +4,11 @@
 # Use this to limit dissemination of sensitive information.
 # See the ActiveSupport::ParameterFilter documentation for supported notations and behaviors.
 Rails.application.config.filter_parameters += [
-  :passw, :email, :secret, :token, :_key, :crypt, :salt, :certificate, :otp, :ssn, :cvv, :cvc
+  :passw, :email, :secret, :token, :_key, :crypt, :salt, :certificate, :otp, :ssn, :cvv, :cvc, :signed_
 ]
 
-# Redirects to /external/client/<uuid> would log the uuid, which grants access without a login.
-Rails.application.config.filter_redirect << %r{/external/client/}
+# A redirect to a login-free link (tracking mail to client page, Active Storage blob) would log it; the whole redirect is replaced.
+Rails.application.config.filter_redirect << %r{/external/|/rails/active_storage/}
 
 # Rails' filtered_path only filters the query string; the uuid and tracking token sit in the path.
 # SENTRY_LINK_REGEX (config/initializers/sentry.rb) is the one pattern for login-free links.
