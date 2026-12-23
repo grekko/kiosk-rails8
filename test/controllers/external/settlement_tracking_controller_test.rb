@@ -9,7 +9,7 @@ class External::SettlementTrackingControllerTest < ActionDispatch::IntegrationTe
 
   def tracking_token = @settlement.signed_id(purpose: :email_link)
 
-  test "is reachable without the basic auth the rest of the app requires" do
+  test "is reachable without the login the rest of the app requires" do
     get external_settlement_tracking_path(tracking_token)
 
     assert_redirected_to external_client_url(@client.access_uuid)
