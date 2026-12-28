@@ -49,6 +49,13 @@ module Api
       permitted[file].is_a?(ActionDispatch::Http::UploadedFile) ? permitted : permitted.except(file)
     end
 
+    # An update that names nothing to change would answer 200 and change nothing. A blank value is a change: it can clear a field.
+    def require_change(attributes)
+      raise ActionController::ParameterMissing.new("a field to change") if attributes.empty?
+
+      attributes
+    end
+
     # Always application/octet-stream: bin/kiosk-api accepts one content type per command, and a file may have any.
     def send_attachment(attachment)
       return render_error("not_found", "No file is attached", :not_found) unless attachment.attached?

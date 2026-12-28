@@ -38,6 +38,17 @@ class Api::V1::OrdersControllerTest < ActionDispatch::IntegrationTest
     assert_response :unprocessable_entity
   end
 
+  test "an update that names no field, or an invoice that is no file, is refused and leaves the order as it is" do
+    @order.invoice.attach(io: StringIO.new("%PDF-1.4"), filename: "januar.pdf")
+
+    [ {}, { invoice: "" }, { invoice: "no-blob-id" } ].each do |params|
+      patch api_v1_order_path(@order), params:, headers: api_headers, as: :json
+      assert_response :bad_request, params.inspect
+      assert_equal "parameter_missing", response.parsed_body["error"]
+    end
+    assert_equal [ Date.new(2026, 1, 15), true ], @order.reload.then { [ it.ordered_at.to_date, it.invoice.attached? ] }
+  end
+
   test "invoice answers the file, and a 404 when there is none" do
     get invoice_api_v1_order_path(@order), headers: api_headers
     assert_response :not_found
