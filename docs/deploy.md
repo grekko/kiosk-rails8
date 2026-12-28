@@ -21,7 +21,25 @@ Portainer CE has no "re-pull image" toggle, so a changed `:latest` would never b
 
 ## Rollback
 
-Set `KIOSK_TAG` back to the prior SHA in `grekko.dsm/portainer-stacks/kiosk/.env`, commit, push. Portainer redeploys on its next poll. No rebuild: old tags stay in the registry. Deploying `main` again undoes a rollback.
+A rollback without a rebuild only reaches the images still in the registry: its [cleanup](../../grekko.dsm/portainer-stacks/docker-registry/README.md#what-it-keeps) keeps the newest 3 by default, plus what `:latest` points at and what a container runs. Older tags are gone. The cleanup runs by hand, so how many are left depends on when it last ran.
+
+1. Check that the tag is still there (the check `bin/deploy` makes; exit 0 means it exists):
+
+   ```sh
+   docker manifest inspect diskstation.tail9a6aa.ts.net:5005/kiosk:<sha> >/dev/null && echo there
+   curl -s https://diskstation.tail9a6aa.ts.net:5005/v2/kiosk/tags/list   # every tag
+   ```
+
+2. If it is there: set `KIOSK_TAG` to that SHA in `grekko.dsm/portainer-stacks/kiosk/.env`, commit, push. Portainer redeploys on its next poll. `bin/deploy` can't do this: it never replaces a newer pin with an older sha.
+3. If it is gone, rebuild it from its commit, with a clean checkout, then pin it as in step 2:
+
+   ```sh
+   DEPLOY_SHA=<sha> script/build
+   ```
+
+   `script/build` builds from `git archive <sha>`, not the working tree. It also pushes `:latest`, which then points at the old version.
+
+Deploying `main` again undoes a rollback. Versions before `1fd06a4` can't run on the current stack any more: they need `POSTMARK_API_TOKEN` and `SENTRY_DSN` in the stack env and the old credentials folder, all removed from the stack, so don't roll back past it.
 
 ## Secrets
 
@@ -29,4 +47,4 @@ Every secret lives in `config/credentials.yml.enc`. The stack env holds only `RA
 
 ## Cleanup
 
-The registry accumulates tags. Prune old SHA tags from time to time, keeping the one the stack pins.
+The registry keeps every tag until someone runs `cleanup.py` in `grekko.dsm` by hand (`cleanup.py kiosk plan`, then `delete`, `gc`, `verify`; steps and rules in its [README](../../grekko.dsm/portainer-stacks/docker-registry/README.md#cleanup)). It keeps the newest 3, whatever `:latest` points at and every image a container uses, so the pinned tag survives. See [Rollback](#rollback) for what that means for going back.
