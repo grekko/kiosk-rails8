@@ -50,6 +50,4 @@ The stack pins an immutable SHA tag because Portainer CE can't force a re-pull o
 
 ### Rollback
 
-Change `KIOSK_TAG` in `grekko.dsm/portainer-stacks/kiosk/.env` back to the previous SHA, commit, push. That only works while the registry still has the tag (its cleanup keeps the newest 3); how to check, and how to rebuild an older one, is in [docs/deploy.md](docs/deploy.md#rollback).
-
-See [docs/deploy.md](docs/deploy.md) for the details.
+Pin the previous version again in `grekko.dsm`: how far back that works, and what to do when the version is gone, is in [docs/deploy.md](docs/deploy.md#rollback).
