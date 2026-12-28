@@ -5,9 +5,6 @@ module Api
   # Errors keep Kiosk's `{"error": key, "message": …}` shape instead of the
   # Blueprint's `{"errors": […]}` (docs/adr/0004).
   class InternalController < BaseController
-    # ActionController::API skips this, so attachment URLs would have no host.
-    include ActiveStorage::SetCurrent
-
     # Payloads are documented explicitly in docs/api.md — no implicit wrapping,
     # which would silently drop nested keys such as `positions`.
     wrap_parameters false

@@ -25,6 +25,7 @@ ADR 0004 kept Drinks, Orders, Payments, Clients and Settlement Prices in the bro
 **Left out of an answer**
 
 - A Client's `access_uuid`: it opens the Client Page without a login, so it is as good as a key. The API answers a Client's name, email, state and sums.
+- A Monthly Report's `image_url`, which the API answered until now: it opened the file without a login. `report-image` downloads the file with the token.
 
 ## Consequences
 

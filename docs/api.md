@@ -336,7 +336,6 @@ completed reports are listed together; an unknown state returns an empty list.
       "state": "completed",
       "completed_at": "2026-02-05T18:30:00Z",
       "overall_amount": 87,
-      "image_url": "https://kiosk.example.com/rails/active_storage/…/inventur.jpg",
       "image_filename": "inventur.jpg",
       "image_content_type": "image/jpeg",
       "created_at": "2026-02-01T09:00:00Z"
@@ -349,11 +348,8 @@ completed reports are listed together; an unknown state returns an empty list.
 
 A report can have one file attached (the inventory sheet). Despite the field
 names it is not always an image — scans are uploaded as PDFs, so check
-`image_content_type` before rendering. All three fields are `null` when there
-is no attachment. The URL is a short-lived,
-already-signed storage link: fetch it **without** the API token, and fetch it
-soon — it expires within minutes, so re-read the report instead of storing it.
-`GET …/image` below answers the same file with the token.
+`image_content_type` before rendering. Both fields are `null` when there is no
+attachment. `GET …/image` below answers the file.
 
 ### `POST /api/v1/monthly_reports`, `PATCH /api/v1/monthly_reports/:id`
 
@@ -387,7 +383,6 @@ Both return the updated report:
     "state": "completed",
     "completed_at": "2026-02-05T18:30:00Z",
     "overall_amount": 87,
-    "image_url": null,
     "image_filename": null,
     "image_content_type": null,
     "created_at": "2026-02-01T09:00:00Z"

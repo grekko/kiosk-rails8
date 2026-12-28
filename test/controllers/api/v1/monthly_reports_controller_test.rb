@@ -27,8 +27,6 @@ class Api::V1::MonthlyReportsControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     reports = response.parsed_body["monthly_reports"].index_by { |entry| entry["id"] }
     assert_equal "january.png", reports.fetch(@draft.id)["image_filename"]
-    assert_match %r{\Ahttps?://}, reports.fetch(@draft.id)["image_url"]
-    assert_nil reports.fetch(@completed.id)["image_url"]
     assert_nil reports.fetch(@completed.id)["image_filename"]
   end
 
