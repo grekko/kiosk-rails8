@@ -5,7 +5,7 @@
 
 # script/build passes RUBY_VERSION from .ruby-version; this default only serves a bare `docker build`.
 # A default must stay: check=error=true refuses an empty one (InvalidDefaultArgInFrom).
-ARG RUBY_VERSION=4.0.10
+ARG RUBY_VERSION=4.1.0
 FROM docker.io/library/ruby:$RUBY_VERSION-slim AS base
 
 WORKDIR /rails
