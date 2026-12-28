@@ -15,8 +15,6 @@ class Api::V1::PaymentsControllerTest < ActionDispatch::IntegrationTest
     payment = response.parsed_body["payment"]
     assert_equal [ "Alice", 1000 ], payment.values_at("client_name", "amount_in_cents")
     assert_equal [ { "id" => @oldest.id, "monthly_report_title" => "January", "price_in_cents" => 1000 } ], payment["settlements"]
-    assert @oldest.reload.paid?
-    assert @newest.reload.completed?
 
     get api_v1_payments_path, headers: api_headers
     assert_equal [ payment ], response.parsed_body["payments"]

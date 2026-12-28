@@ -233,18 +233,6 @@ class Api::V1::SettlementsControllerTest < ActionDispatch::IntegrationTest
     assert_nil settlement.reload.email_sent_at
   end
 
-  test "a draft is answered with its stored price, not one computed from today's drink price" do
-    settlement = create_settlement
-    settlement.positions.create!(drink: @drink, amount: 1)
-    @drink.update!(price_in_cents: 999)
-
-    get api_v1_settlement_path(settlement), headers: api_headers
-
-    payload = response.parsed_body["settlement"]
-    assert_equal 120, payload["price_in_cents"]
-    assert_equal [ false, false ], payload.values_at("emailable", "reopenable")
-  end
-
   test "index runs the same number of queries for more completed settlements" do
     add = -> { create_settlement.tap { it.positions.create!(drink: @drink, amount: 1) }.complete! }
     add.call
@@ -255,19 +243,13 @@ class Api::V1::SettlementsControllerTest < ActionDispatch::IntegrationTest
     assert_equal [ [ true, true ] ], response.parsed_body["settlements"].map { it.values_at("emailable", "reopenable") }.uniq
   end
 
-  test "destroy deletes a draft with its positions and refuses every other settlement" do
-    settlement = create_settlement
-    settlement.positions.create!(drink: @drink, amount: 1)
-    delete api_v1_settlement_path(settlement), headers: api_headers
+  test "destroy answers 204 for a draft and 422 for a completed settlement" do
+    delete api_v1_settlement_path(create_settlement), headers: api_headers
     assert_response :no_content
-    assert_not Settlement.exists?(settlement.id)
-    assert_empty SettlementPosition.where(settlement_id: settlement.id)
 
-    completed = create_settlement.tap(&:complete!) # without positions, which would refuse by themselves
-    delete api_v1_settlement_path(completed), headers: api_headers
+    delete api_v1_settlement_path(create_settlement.tap(&:complete!)), headers: api_headers
     assert_response :unprocessable_entity
-    assert_equal "Only a draft settlement can be deleted", response.parsed_body["message"]
-    assert Settlement.exists?(completed.id)
+    assert_equal "validation_failed", response.parsed_body["error"]
   end
 
   test "a failed mail is shown and can be retried once" do

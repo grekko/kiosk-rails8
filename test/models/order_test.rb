@@ -24,7 +24,7 @@ class OrderTest < ActiveSupport::TestCase
     assert_equal 225, @order.deposit_in_cents
   end
 
-  test "total is price plus deposit, computed by the database" do
+  test "total is price plus deposit" do
     position = @order.positions.create!(drink: @drink, amount: 10, price_in_cents: 1200, deposit_in_cents: 150)
 
     assert_equal 1350, position.reload.total_price_in_cents

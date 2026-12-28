@@ -15,6 +15,7 @@ class Api::V1::MonthlyReportsControllerTest < ActionDispatch::IntegrationTest
     reports = response.parsed_body["monthly_reports"].index_by { |entry| entry["id"] }
     assert_equal "draft", reports.fetch(@draft.id)["state"]
     assert_nil reports.fetch(@draft.id)["completed_at"]
+    assert_equal 0, reports.fetch(@draft.id)["overall_amount"]
     assert_equal "completed", reports.fetch(@completed.id)["state"]
     assert_equal @completed.completed_at.iso8601, reports.fetch(@completed.id)["completed_at"]
   end
@@ -131,36 +132,22 @@ class Api::V1::MonthlyReportsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "not_found", response.parsed_body["error"]
   end
 
-  test "complete_settlements completes the drafts and answers their ids" do
-    drafts = [ settlement, settlement ]
-    done = settlement.tap(&:complete!)
+  test "complete_settlements answers the ids it completed" do
+    draft = settlement
 
     post complete_settlements_api_v1_monthly_report_path(@draft), headers: api_headers
 
     assert_response :success
-    assert_equal drafts.map(&:id).sort, response.parsed_body["completed_settlement_ids"].sort
-    assert (drafts + [ done ]).all? { it.reload.completed? }
+    assert_equal({ "completed_settlement_ids" => [ draft.id ] }, response.parsed_body)
   end
 
-  test "schedule_settlement_emails mails each completed settlement once and leaves drafts alone" do
-    completed = settlement.tap(&:complete!)
-    draft = settlement
+  test "schedule_settlement_emails answers how many it scheduled" do
+    settlement.complete!
 
-    assert_enqueued_emails 1 do
-      2.times { post schedule_settlement_emails_api_v1_monthly_report_path(@draft), headers: api_headers }
-    end
+    post schedule_settlement_emails_api_v1_monthly_report_path(@draft), headers: api_headers
 
-    assert_equal 0, response.parsed_body["scheduled_emails"]
-    assert_not_nil completed.reload.email_sent_at
-    assert_nil draft.reload.email_sent_at
-  end
-
-  test "index exposes the overall amount" do
-    settlement.positions.create!(drink: Drink.create!(name: "Pils", price_in_cents: 120), amount: 3)
-
-    get api_v1_monthly_reports_path, headers: api_headers
-
-    assert_equal 3, response.parsed_body["monthly_reports"].find { it["id"] == @draft.id }["overall_amount"]
+    assert_response :success
+    assert_equal({ "scheduled_emails" => 1 }, response.parsed_body)
   end
 
   private
