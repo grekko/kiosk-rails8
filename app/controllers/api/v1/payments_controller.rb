@@ -15,7 +15,7 @@ class Api::V1::PaymentsController < Api::InternalController
 
     payment = Payment.create_for_client(client, amount)
     unless payment
-      return render_error("payment_too_low", "It must cover at least one full outstanding settlement", :unprocessable_entity)
+      return render_error("payment_too_low", "No outstanding settlement is covered by this amount", :unprocessable_entity)
     end
 
     render json: { payment: Api::PaymentSerializer.call(payment) }, status: :created

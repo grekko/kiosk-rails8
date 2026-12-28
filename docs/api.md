@@ -104,7 +104,7 @@ Errors always look like this:
 | 404    | `not_found`           | Unknown id                                                      |
 | 422    | `validation_failed`   | Record invalid (unknown `client_id`, missing `generated_at`, settlement no longer a draft, …) |
 | 422    | `invalid_transition`  | State machine refused the transition (e.g. completing twice)    |
-| 422    | `payment_too_low`     | The amount doesn't cover one whole outstanding settlement       |
+| 422    | `payment_too_low`     | No outstanding settlement is covered by this amount, or none exists |
 | 422    | `invalid_amount`      | A payment's amount is neither an integer nor `null`             |
 | 422    | `no_failed_email`     | `retry_email` on a settlement whose mail didn't fail            |
 | 429    | (no body)             | More than 60 requests a minute from one address, counted across the whole API |
