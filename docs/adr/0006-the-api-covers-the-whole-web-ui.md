@@ -10,7 +10,7 @@ ADR 0004 kept Drinks, Orders, Payments, Clients and Settlement Prices in the bro
 
 - **Every operation of the web UI, reading or writing, has an endpoint under `/api/v1` behind the internal token, and a command in `bin/kiosk-api`.** A change that adds one to the web UI adds the endpoint and the command too, through the same model method.
 - **`test/integration/api_parity_test.rb` holds the rule.** It sees routes only: a new field, filter or button on an existing route is compared by hand.
-- **A step that can't be undone is marked `confirm: true`**: `create-payment`, `send-email`, `schedule-settlement-emails`, `retry-email`, `delete-settlement`, `delete-position`. The CLI refuses it without `--confirm`, which Claude adds only when the Main Operator asked for exactly that step.
+- **A step that can't be undone is marked `confirm: true`**: `create-payment`, `send-email`, `schedule-settlement-emails`, `retry-email`, `delete-settlement`, `delete-position`, `replace-report-image`, `replace-order-invoice` (the old file is deleted for good). The CLI refuses it without `--confirm`, which Claude adds only when the Main Operator asked for exactly that step.
 - **Booking a Payment is one of them.** ADR 0004 kept it in the browser on purpose, because nothing in Kiosk takes a Payment back. It is now possible with `--confirm`. The endpoint takes an integer or an explicit `null` (everything), never a guess, and its answer names the Settlements it paid, since a repeated call pays the next ones.
 - **`bin/kiosk-api` replaces `script/api` and `KioskApi::Client`.** Its engine, `lib/api_cli.rb`, is the Blueprint's file, unchanged, so a fix made there reaches Kiosk.
 

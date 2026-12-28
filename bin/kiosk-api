@@ -42,7 +42,9 @@ KioskApi = ApiCli.new(
 
     "orders" => ApiCli.get("/orders", "every Order with its positions, newest first"),
     "create-order" => ApiCli.post("/orders", "adds an Order; needs --ordered-at", options: %i[ordered_at], files: { invoice: "invoice.pdf" }),
-    "update-order" => ApiCli.patch("/orders/:id", "changes an Order's date or replaces its invoice", options: %i[ordered_at], files: { invoice: "invoice.pdf" }),
+    "update-order" => ApiCli.patch("/orders/:id", "changes an Order's date", options: %i[ordered_at]),
+    "replace-order-invoice" => ApiCli.patch("/orders/:id", "attaches --invoice to an Order, also a first one; an invoice it had is deleted for good",
+      files: { invoice: "invoice.pdf" }, confirm: true),
     "order-invoice" => ApiCli.get("/orders/:id/invoice", "saves the Order's invoice; orders names its invoice_filename",
       download: "application/octet-stream"),
     "add-order-position" => ApiCli.post("/orders/:order_id/positions", "adds a position to an Order; price and deposit are for the whole line",
@@ -53,8 +55,10 @@ KioskApi = ApiCli.new(
     "monthly-reports" => ApiCli.get("/monthly_reports", "every Monthly Report, newest first", options: %i[state]),
     # No extension: the file may be a JPEG, a PNG or a PDF, and Kiosk reads the type from its content.
     "create-report" => ApiCli.post("/monthly_reports", "adds a Monthly Report", options: %i[title description], files: { image: "report" }),
-    "update-report" => ApiCli.patch("/monthly_reports/:id", "changes a Monthly Report or replaces its file",
-      options: %i[title description], files: { image: "report" }),
+    "update-report" => ApiCli.patch("/monthly_reports/:id", "changes a Monthly Report's title or description",
+      options: %i[title description]),
+    "replace-report-image" => ApiCli.patch("/monthly_reports/:id", "attaches --image to a Monthly Report, also a first one; a file it had is deleted for good",
+      files: { image: "report" }, confirm: true),
     "report-image" => ApiCli.get("/monthly_reports/:id/image", "saves the report's file; monthly-reports names its image_content_type",
       download: "application/octet-stream"),
     "complete-report" => ApiCli.post("/monthly_reports/:id/complete", "marks a Monthly Report as completed"),

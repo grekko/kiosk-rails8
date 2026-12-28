@@ -48,12 +48,16 @@ bin/kiosk-api send-email 42 --confirm               # refused without --confirm
 - These can't be undone and are refused without `--confirm`, which is added only
   when the Main Operator asked for exactly that step: `create-payment`,
   `send-email`, `schedule-settlement-emails`, `retry-email`,
-  `delete-settlement`, `delete-position`.
+  `delete-settlement`, `delete-position`, `replace-report-image`,
+  `replace-order-invoice`. The last two also attach a first file; one that was
+  there is deleted for good.
 - The token is the shared login `kiosk-api-token`, which it reads with
   `~/.claude/skills/access/login read kiosk-api-token`, or `KIOSK_API_TOKEN`
   when that is set. `.env` is not read.
 - A local server needs both variables, the login's token goes only to
   production: `KIOSK_API_URL=http://localhost:3050 KIOSK_API_TOKEN=… bin/kiosk-api clients`.
+  Its token comes from the credentials (`internal_api.token`); without the
+  master key it has none and answers `401` to everything.
 - A refused request exits 1 and prints `HTTP 422` (or its status) and the JSON
   body on stderr.
 
