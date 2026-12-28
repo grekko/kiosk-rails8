@@ -15,6 +15,24 @@ class SettlementMailerTest < ActionMailer::TestCase
     assert_equal "outbound", mail.message_stream
   end
 
+  test "completed_mail holds the tracking link in both parts, and the link reaches the client page" do
+    mail = SettlementMailer.with(settlement: @settlement).completed_mail
+    url_pattern = %r{https?://\S+/external/settlement_tracking/[^")\s]+}
+
+    assert_includes mail.html_part.body.decoded, "Januar 2026"
+    assert_includes mail.text_part.body.decoded, "Januar 2026"
+    assert_match url_pattern, mail.html_part.body.decoded
+    assert_match url_pattern, mail.text_part.body.decoded
+
+    html_url = mail.html_part.body.decoded[url_pattern]
+    assert_equal html_url, mail.text_part.body.decoded[url_pattern]
+
+    # open the link the way a client would
+    integration = ActionDispatch::Integration::Session.new(Rails.application)
+    integration.get URI(html_url).request_uri
+    assert_equal Rails.application.routes.url_helpers.external_client_path(@client.access_uuid), URI(integration.response.location).path
+  end
+
   test "opened_notification goes to the kiosk with the report title and client name in the subject" do
     mail = SettlementMailer.with(settlement: @settlement).opened_notification
 
