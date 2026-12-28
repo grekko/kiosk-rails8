@@ -39,7 +39,7 @@ A rollback without a rebuild only reaches the images still in the registry: its 
 
    `script/build` also pushes `:latest`, which then points at the old version.
 
-Deploying `main` again undoes a rollback. Versions before `1fd06a4` can't run on the current stack any more: they can't run on the current stack any more (it no longer has their secrets and settings), so don't roll back past it.
+Deploying `main` again undoes a rollback. Versions before `1fd06a4` can't run on the current stack any more (it no longer has their secrets and settings), so don't roll back past it.
 
 ## Secrets
 
