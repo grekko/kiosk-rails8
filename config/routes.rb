@@ -37,6 +37,7 @@ Rails.application.routes.draw do
       end
 
       resources :orders, only: %i[index create update] do
+        get :invoice, on: :member
         resources :positions, controller: "order_positions", only: %i[create]
       end
 

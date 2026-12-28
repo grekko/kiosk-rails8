@@ -22,14 +22,8 @@ class Api::V1::MonthlyReportsController < Api::InternalController
     render_monthly_report
   end
 
-  # Always application/octet-stream: bin/kiosk-api accepts one content type, and the file may be a JPEG, PNG or PDF.
-  # The report's image_content_type names the real one.
-  def image
-    image = @monthly_report.image
-    return render_error("not_found", "The monthly report has no file attached", :not_found) unless image.attached?
-
-    send_data image.download, filename: image.filename.to_s, type: "application/octet-stream"
-  end
+  # The report's image_content_type names the real type.
+  def image = send_attachment(@monthly_report.image)
 
   def complete
     @monthly_report.complete!

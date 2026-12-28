@@ -25,7 +25,6 @@ ADR 0004 kept Drinks, Orders, Payments, Clients and Settlement Prices in the bro
 **Left out of an answer**
 
 - A Client's `access_uuid`: it opens the Client Page without a login, so it is as good as a key. The API answers a Client's name, email, state and sums.
-- An Order's invoice: the API answers its file name and takes a new file, but doesn't hand out the file: the change that added Orders was scoped to the name. The web UI shows the file; `report-image` is the pattern when a Session needs it.
 
 ## Consequences
 

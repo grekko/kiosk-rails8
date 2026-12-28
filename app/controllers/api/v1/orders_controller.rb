@@ -16,6 +16,8 @@ class Api::V1::OrdersController < Api::InternalController
     render_order(order)
   end
 
+  def invoice = send_attachment(Order.find(params.expect(:id)).invoice)
+
   private
 
   def render_order(order, status: :ok)

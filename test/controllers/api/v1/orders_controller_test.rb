@@ -38,6 +38,19 @@ class Api::V1::OrdersControllerTest < ActionDispatch::IntegrationTest
     assert_response :unprocessable_entity
   end
 
+  test "invoice answers the file, and a 404 when there is none" do
+    get invoice_api_v1_order_path(@order), headers: api_headers
+    assert_response :not_found
+    assert_equal "not_found", response.parsed_body["error"]
+
+    @order.invoice.attach(io: StringIO.new("%PDF-1.4 made up"), filename: "januar.pdf")
+
+    get invoice_api_v1_order_path(@order), headers: api_headers
+    assert_response :success
+    assert_equal "application/octet-stream", response.media_type
+    assert_equal "%PDF-1.4 made up", response.body
+  end
+
   test "a position is added and updated, each time with its new total" do
     post api_v1_order_positions_path(@order), params: { position: { drink_id: @drink.id, amount: 20, price_in_cents: 2400, deposit_in_cents: 300 } },
                                               headers: api_headers, as: :json

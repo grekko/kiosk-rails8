@@ -299,7 +299,12 @@ Lists orders, newest first, with their positions.
 }
 ```
 
-The invoice file itself is only in the web UI.
+`invoice_filename` is `null` when no invoice is attached.
+
+### `GET /api/v1/orders/:id/invoice`
+
+The attached invoice, always as `application/octet-stream`. `404` when none is
+attached. `bin/kiosk-api order-invoice 5 --output invoice.pdf` saves it.
 
 ### `POST /api/v1/orders`, `PATCH /api/v1/orders/:id`
 

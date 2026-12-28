@@ -43,6 +43,8 @@ KioskApi = ApiCli.new(
     "orders" => ApiCli.get("/orders", "every Order with its positions, newest first"),
     "create-order" => ApiCli.post("/orders", "adds an Order; needs --ordered-at", options: %i[ordered_at], files: { invoice: "invoice.pdf" }),
     "update-order" => ApiCli.patch("/orders/:id", "changes an Order's date or replaces its invoice", options: %i[ordered_at], files: { invoice: "invoice.pdf" }),
+    "order-invoice" => ApiCli.get("/orders/:id/invoice", "saves the Order's invoice; orders names its invoice_filename",
+      download: "application/octet-stream"),
     "add-order-position" => ApiCli.post("/orders/:order_id/positions", "adds a position to an Order; price and deposit are for the whole line",
       body: '{"position": {"drink_id": 7, "amount": 20, "price_in_cents": 2400, "deposit_in_cents": 300}}'),
     "update-order-position" => ApiCli.patch("/order_positions/:id", "changes an Order's position, by the position's id",

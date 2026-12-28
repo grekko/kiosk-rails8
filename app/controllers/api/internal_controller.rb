@@ -52,6 +52,13 @@ module Api
       permitted[file].is_a?(ActionDispatch::Http::UploadedFile) ? permitted : permitted.except(file)
     end
 
+    # Always application/octet-stream: bin/kiosk-api accepts one content type per command, and a file may have any.
+    def send_attachment(attachment)
+      return render_error("not_found", "No file is attached", :not_found) unless attachment.attached?
+
+      send_data attachment.download, filename: attachment.filename.to_s, type: "application/octet-stream"
+    end
+
     def render_error(error, message, status)
       render json: { error: error, message: message }, status: status
     end
