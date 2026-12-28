@@ -10,7 +10,10 @@ class Api::V1::MonthlyReportsController < Api::InternalController
     }
   end
 
+  # Nothing deletes a Monthly Report, so an empty one, such as from a body nested under "monthly_report", isn't created.
   def create
+    raise ActionController::ParameterMissing.new("title, description or image") if monthly_report_params.values.all?(&:blank?)
+
     @monthly_report = MonthlyReport.create!(monthly_report_params)
 
     render_monthly_report(status: :created)

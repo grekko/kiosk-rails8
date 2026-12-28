@@ -99,7 +99,7 @@ Errors always look like this:
 
 | Status | `error`               | Meaning                                                        |
 | ------ | --------------------- | -------------------------------------------------------------- |
-| 400    | `parameter_missing`   | Required top-level key (e.g. `settlement`) missing from the body |
+| 400    | `parameter_missing`   | Required top-level key (e.g. `settlement`) missing from the body, or a new monthly report without any field |
 | 401    | (no body)             | Missing or wrong token, or none configured                      |
 | 404    | `not_found`           | Unknown id                                                      |
 | 422    | `validation_failed`   | Record invalid (unknown `client_id`, missing `generated_at`, settlement no longer a draft, …) |
@@ -358,7 +358,8 @@ soon — it expires within minutes, so re-read the report instead of storing it.
 ### `POST /api/v1/monthly_reports`, `PATCH /api/v1/monthly_reports/:id`
 
 Flat fields `title`, `description` and `image` (see "Uploads"); a new file
-replaces the old one. Answers `{"monthly_report": {…}}`.
+replaces the old one. Answers `{"monthly_report": {…}}`. Creating a report with
+none of the three is a `400` / `parameter_missing`, because nothing deletes one.
 
 ### `GET /api/v1/monthly_reports/:id/image`
 

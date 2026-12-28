@@ -100,6 +100,16 @@ class Api::V1::MonthlyReportsControllerTest < ActionDispatch::IntegrationTest
     assert_equal [ "March", "image/png" ], response.parsed_body["monthly_report"].values_at("title", "image_content_type")
   end
 
+  test "create without any of its fields creates no report" do
+    assert_no_difference -> { MonthlyReport.count } do
+      [ {}, { title: "" }, { monthly_report: { title: "March" } } ].each do |params|
+        post api_v1_monthly_reports_path, params:, headers: api_headers, as: :json
+        assert_response :bad_request, params.inspect
+        assert_equal "parameter_missing", response.parsed_body["error"]
+      end
+    end
+  end
+
   test "an image that is no file, or no field at all, leaves the report as it is" do
     @draft.image.attach(io: StringIO.new("%PDF-1.4"), filename: "january.pdf")
 
