@@ -1,4 +1,5 @@
 require "json"
+require "open3"
 require "net/http"
 require "uri"
 
@@ -13,23 +14,25 @@ require "uri"
 #   client.reopen_settlement(settlement["id"])
 #   client.send_settlement_email(settlement["id"])
 #
-# The token comes from ENV["API_TOKEN"], else from the Mac's Keychain item
-# kiosk-api-token; the host from ENV["KIOSK_API_URL"] (defaults to production).
+# The token comes from ENV["API_TOKEN"], else from `~/.claude/skills/access/login
+# read kiosk-api-token`; the host from ENV["KIOSK_API_URL"] (defaults to production).
 module KioskApi
   class Client
     DEFAULT_URL = "https://kiosk.grekko.de".freeze
-    KEYCHAIN_ITEM = "kiosk-api-token".freeze
+    LOGIN_ITEM = "kiosk-api-token".freeze
 
-    # The token never reaches argv or the output: `security` prints it to our pipe.
-    def self.keychain_token
-      IO.popen([ "security", "find-generic-password", "-s", KEYCHAIN_ITEM, "-w" ], err: File::NULL, &:read).strip
-    rescue SystemCallError
+    # The token never reaches argv or the output: `login` prints it to our pipe.
+    # HOME finds the command, so a test puts a stand-in under a temporary HOME.
+    def self.login_token
+      token, _error, status = Open3.capture3(File.join(Dir.home, ".claude/skills/access/login"), "read", LOGIN_ITEM)
+      status.success? ? token.strip : nil
+    rescue SystemCallError # no such command on this Mac
       nil
     end
 
-    def initialize(url: ENV["KIOSK_API_URL"], token: ENV["API_TOKEN"] || self.class.keychain_token)
+    def initialize(url: ENV["KIOSK_API_URL"], token: ENV["API_TOKEN"] || self.class.login_token)
       @token = token.to_s
-      raise Error, "No API token. Add the Keychain item #{KEYCHAIN_ITEM} or set API_TOKEN (see docs/api.md)." if @token.empty?
+      raise Error, "No API token. Add the login #{LOGIN_ITEM} (`~/.claude/skills/access/login read`) or set API_TOKEN (see docs/api.md)." if @token.empty?
 
       url = DEFAULT_URL if url.to_s.empty?
       @base_uri = URI.parse("#{url.chomp("/")}/api/v1/")

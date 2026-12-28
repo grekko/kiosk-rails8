@@ -25,17 +25,18 @@ in the production cache (Solid Cache).
 
 The token grants full access to all endpoints below; there is no per-client
 scoping. Treat it like the admin password. Rotation: a new value into the
-credentials and the Keychain, then a deploy (ADR 0004).
+credentials and the shared logins, then a deploy (ADR 0004).
 
 ### From a Claude Session
 
-The Mac's copy of the token is the Keychain item `kiosk-api-token`.
-`script/api` and `KioskApi::Client` read it there unless `API_TOKEN` is set (an
+The Mac's copy of the token is the shared login `kiosk-api-token`, read with
+`~/.claude/skills/access/login read kiosk-api-token`.
+`script/api` and `KioskApi::Client` run that command unless `API_TOKEN` is set (an
 `API_TOKEN` line in `.env` wins, so delete an old one). With curl, keep the
 token out of argv:
 
 ```bash
-hdrs() { printf 'header = "Authorization: Bearer %s"\n' "$(security find-generic-password -s kiosk-api-token -w)"; }
+hdrs() { printf 'header = "Authorization: Bearer %s"\n' "$(~/.claude/skills/access/login read kiosk-api-token)"; }
 curl -s -w '\n%{http_code}\n' -K <(hdrs) https://kiosk.grekko.de/api/v1/ping
 ```
 
@@ -445,8 +446,8 @@ payments in the web UI.
 ## Calling the API from this repo
 
 `KioskApi::Client` (`lib/kiosk_api/client.rb`) is a dependency-free
-(`net/http`) wrapper. It reads the token from `API_TOKEN` or else the Keychain
-item `kiosk-api-token`, and the host from `KIOSK_API_URL`, unwraps the top-level response key, and raises
+(`net/http`) wrapper. It reads the token from `API_TOKEN` or else the shared login
+`kiosk-api-token` (`~/.claude/skills/access/login read`), and the host from `KIOSK_API_URL`, unwraps the top-level response key, and raises
 `KioskApi::RequestError` (with `#status`, `#code`, `#body`) on any non-2xx.
 
 ```ruby
@@ -481,7 +482,7 @@ and inside `bin/rails console` it is autoloaded.
 ### `script/api`
 
 The same thing as a CLI, printing pretty JSON. It loads `.env` itself and
-otherwise takes the token from the Keychain, so it works straight from a
+otherwise takes the token from the shared login, so it works straight from a
 checkout:
 
 ```bash

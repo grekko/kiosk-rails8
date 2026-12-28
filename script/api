@@ -1,6 +1,6 @@
 #!/usr/bin/env ruby
 # Thin CLI over KioskApi::Client — talks to the Kiosk JSON API (docs/api.md).
-# Token: API_TOKEN, else the Keychain item kiosk-api-token; KIOSK_API_URL picks the host (default production).
+# Token: API_TOKEN, else `~/.claude/skills/access/login read kiosk-api-token`; KIOSK_API_URL picks the host (default production).
 require "json"
 require_relative "../lib/env_file"
 require_relative "../lib/kiosk_api"

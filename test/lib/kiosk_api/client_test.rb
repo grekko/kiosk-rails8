@@ -8,6 +8,21 @@ class KioskApi::ClientTest < ActiveSupport::TestCase
     assert_match "kiosk-api-token", error.message
   end
 
+  test "login_token reads the token from the login command" do
+    with_login("#!/bin/sh\n[ \"$1 $2\" = \"read kiosk-api-token\" ] && echo secret-token\n") do
+      assert_equal "secret-token", KioskApi::Client.login_token
+    end
+  end
+
+  test "login_token is nil when the read fails or prints nothing" do
+    with_login("#!/bin/sh\necho 'no such login' >&2\nexit 1\n") { assert_nil KioskApi::Client.login_token }
+    with_login("#!/bin/sh\nexit 0\n") { assert_equal "", KioskApi::Client.login_token }
+  end
+
+  test "login_token is nil when the command is missing" do
+    with_login(nil) { assert_nil KioskApi::Client.login_token }
+  end
+
   test "get sends the bearer token and returns the unwrapped payload" do
     body = { clients: [ { id: 1, name: "Alice" } ] }.to_json
 
@@ -180,6 +195,23 @@ class KioskApi::ClientTest < ActiveSupport::TestCase
   end
 
   private
+
+  # Runs the block with HOME pointing at a temp dir holding a stand-in login command (none if script is nil).
+  def with_login(script)
+    Dir.mktmpdir do |home|
+      if script
+        path = File.join(home, ".claude/skills/access/login")
+        FileUtils.mkdir_p(File.dirname(path))
+        File.write(path, script)
+        File.chmod(0o755, path)
+      end
+      old_home = ENV["HOME"]
+      ENV["HOME"] = home
+      yield
+    ensure
+      ENV["HOME"] = old_home
+    end
+  end
 
   def client(url)
     KioskApi::Client.new(url: url, token: "test-token")
