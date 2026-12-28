@@ -5,9 +5,6 @@ module Api
   # Errors keep Kiosk's `{"error": key, "message": …}` shape instead of the
   # Blueprint's `{"errors": […]}` (docs/adr/0004).
   class InternalController < BaseController
-    # ActionController::API skips this, so attachment URLs would have no host.
-    include ActiveStorage::SetCurrent
-
     # Payloads are documented explicitly in docs/api.md — no implicit wrapping,
     # which would silently drop nested keys such as `positions`.
     wrap_parameters false
@@ -44,6 +41,19 @@ module Api
         message: record.errors.full_messages.to_sentence,
         details: record.errors.to_hash(true)
       }, status: :unprocessable_entity
+    end
+
+    # An upload arrives as a file. A string would be taken for a signed blob id, "" would remove the attachment.
+    def upload_params(*fields, file:)
+      permitted = params.permit(*fields, file)
+      permitted[file].is_a?(ActionDispatch::Http::UploadedFile) ? permitted : permitted.except(file)
+    end
+
+    # Always application/octet-stream: bin/kiosk-api accepts one content type per command, and a file may have any.
+    def send_attachment(attachment)
+      return render_error("not_found", "No file is attached", :not_found) unless attachment.attached?
+
+      send_data attachment.download, filename: attachment.filename.to_s, type: "application/octet-stream"
     end
 
     def render_error(error, message, status)

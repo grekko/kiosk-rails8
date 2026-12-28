@@ -33,10 +33,9 @@ class MonthlyReport < ApplicationRecord
     settlements.flat_map(&:positions).sum(&:amount)
   end
 
+  # Returns the Settlements it completed.
   def complete_settlements!
-    settlements.draft.find_each do |settlement|
-      settlement.complete!
-    end
+    settlements.draft.select(&:complete!)
   end
 
   def schedule_settlement_emails!

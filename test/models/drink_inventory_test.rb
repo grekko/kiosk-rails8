@@ -63,6 +63,17 @@ class DrinkInventoryTest < ActiveSupport::TestCase
     assert_equal(-360, row.purchase_price)
   end
 
+  test "sums what was ordered, and what paid and completed settlements are worth, without drafts" do
+    order_drinks(10)
+    settle_drinks(1)
+    settle_drinks(2).complete!
+    settle_drinks(3).tap(&:complete!).mark_paid!
+
+    assert_equal 1200, DrinkInventory.ordered_in_cents
+    assert_equal 240, DrinkInventory.unsettled_in_cents
+    assert_equal 360, DrinkInventory.settled_in_cents
+  end
+
   private
 
   def order_drinks(amount)
@@ -73,5 +84,6 @@ class DrinkInventoryTest < ActiveSupport::TestCase
   def settle_drinks(amount)
     settlement = Settlement.create!(client: @client, monthly_report: @report, generated_at: Date.current)
     settlement.positions.create!(drink: @drink, amount: amount)
+    settlement
   end
 end

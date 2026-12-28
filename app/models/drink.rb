@@ -1,6 +1,6 @@
 class Drink < ApplicationRecord
   validates :name, presence: true
-  validates :price_in_cents, presence: true, numericality: true
+  validates :price_in_cents, presence: true, numericality: { only_integer: true }
 
   has_many :settlement_prices
 

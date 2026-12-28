@@ -20,7 +20,7 @@ How many of each Drink are left: the ordered count minus the settled count, valu
 
 **Client**:
 A person who takes drinks from the kiosk and gets billed. A Client can be suspended (no longer active) and reinstated.
-_Avoid_: confusing it with `KioskApi::Client`, the API wrapper
+_Avoid_: confusing it with an API client; the command-line tool is `bin/kiosk-api`
 
 **Client Page**:
 The Client's own page (German: "Konto"), reached through a private link without a login, showing their Outstanding Balance, their completed and paid Settlements ("Abrechnungen"; drafts stay hidden) and how to pay.

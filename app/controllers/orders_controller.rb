@@ -2,7 +2,7 @@ class OrdersController < ApplicationController
   before_action :set_order, only: %i[ edit update ]
 
   def index
-    @orders = Order.order(ordered_at: :desc)
+    @orders = Order.includes(:positions).order(ordered_at: :desc)
   end
 
   def new

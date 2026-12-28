@@ -1,9 +1,8 @@
 # Kiosk JSON API
 
-An internal, read/write JSON API for clients and settlements. It exposes the
-whole settlement workflow: look up clients, create a settlement with its
-positions, edit it, complete it (or reopen it to fix a mistake), and send the
-settlement email.
+An internal, read/write JSON API that covers everything the web UI does (ADR
+0006, which also lists the exceptions). A Claude Session calls it with
+`bin/kiosk-api`, see "From a Claude Session".
 
 Everything lives under `/api/v1` and speaks JSON only — no HTML, no cookies, no
 CSRF token.
@@ -29,29 +28,64 @@ credentials and the shared logins, then a deploy (ADR 0004).
 
 ### From a Claude Session
 
-The Mac's copy of the token is the shared login `kiosk-api-token`, read with
-`~/.claude/skills/access/login read kiosk-api-token`.
-`script/api` and `KioskApi::Client` run that command unless `API_TOKEN` is set (an
-`API_TOKEN` line in `.env` wins, so delete an old one). With curl, keep the
-token out of argv:
+`bin/kiosk-api COMMAND` has one command per endpoint and prints the whole JSON
+answer; `bin/kiosk-api --help` lists the commands, their options and an example
+for each `--json` body. It needs no Rails and works from a worktree.
 
 ```bash
-hdrs() { printf 'header = "Authorization: Bearer %s"\n' "$(~/.claude/skills/access/login read kiosk-api-token)"; }
-curl -s -w '\n%{http_code}\n' -K <(hdrs) https://kiosk.grekko.de/api/v1/ping
+bin/kiosk-api ping                                  # {"ok": true}
+bin/kiosk-api settlements --client-id 1 --state draft
+bin/kiosk-api report-image 4 --output inventur.jpg  # {"saved": "inventur.jpg", "bytes": 48213}
+bin/kiosk-api add-position 42 --json - <<'JSON'
+{"position": {"drink_id": 9, "amount": 1}}
+JSON
+bin/kiosk-api update-position 91 --json body.json   # by the position's own id
+bin/kiosk-api send-email 42 --confirm               # refused without --confirm
 ```
 
+- It talks to production. Reading is free, a write needs the Main Operator's
+  request for that change.
+- These can't be undone and are refused without `--confirm`, which is added only
+  when the Main Operator asked for exactly that step: `create-payment`,
+  `send-email`, `schedule-settlement-emails`, `retry-email`,
+  `delete-settlement`, `delete-position`, `replace-report-image`,
+  `replace-order-invoice`. The last two also attach a first file; one that was
+  there is deleted for good.
+- The token is the shared login `kiosk-api-token`, which it reads with
+  `~/.claude/skills/access/login read kiosk-api-token`, or `KIOSK_API_TOKEN`
+  when that is set. `.env` is not read.
+- A local server needs both variables, the login's token goes only to
+  production: `KIOSK_API_URL=http://localhost:3050 KIOSK_API_TOKEN=… bin/kiosk-api clients`.
+  Its token comes from the credentials (`internal_api.token`); without the
+  master key it has none and answers `401` to everything.
+- A refused request exits 1 and prints `HTTP 422` (or its status) and the JSON
+  body on stderr.
+
 `curl -s -o /dev/null -w '%{http_code}' https://kiosk.grekko.de/api/v1/ping`
-prints `401` without the token; the call above prints `{"ok":true}` and `200`.
+prints `401`: the app answers, and nothing stands in front of it.
 
 ## Conventions
 
 - Base URL: `https://<host>/api/v1` (locally `http://localhost:3050/api/v1`).
-- Request bodies are JSON; send `Content-Type: application/json`.
-- All amounts are integers in **cents**. All timestamps are ISO 8601;
-  `generated_at` is a plain date (`YYYY-MM-DD`).
+- Request bodies are JSON; send `Content-Type: application/json`. The exception
+  is an upload, see "Uploads".
+- All prices and sums are integers in **cents**. All timestamps are ISO 8601;
+  `generated_at`, `ordered_at` and `valid_from` are plain dates (`YYYY-MM-DD`).
+- Prices, deposits and amounts are whole numbers: `1.5` is refused with `422`. A
+  price or deposit left out when a drink, a settlement price or an order's
+  position is created is `0`.
 - Successful responses wrap the payload in a top-level key (`clients`,
   `settlement`, `position`, …).
 - A settlement's `state` is one of `draft`, `completed`, `paid`.
+
+### Uploads
+
+A report's `image` and an order's `invoice` are sent as `multipart/form-data`
+with **flat** fields (`title`, `description`, `image`; `ordered_at`, `invoice`),
+not under `monthly_report` or `order`, because that is how `bin/kiosk-api` sends
+a file. It sends the file under a fixed name (`report`, `invoice.pdf`), so the
+original file name is lost. The content type is read from the content. Only a
+file is taken: a string in its place is ignored.
 
 ### Errors
 
@@ -69,11 +103,14 @@ Errors always look like this:
 
 | Status | `error`               | Meaning                                                        |
 | ------ | --------------------- | -------------------------------------------------------------- |
-| 400    | `parameter_missing`   | Required top-level key (e.g. `settlement`) missing from the body |
+| 400    | `parameter_missing`   | Required top-level key (e.g. `settlement`) missing from the body, or a new monthly report without any field |
 | 401    | (no body)             | Missing or wrong token, or none configured                      |
 | 404    | `not_found`           | Unknown id                                                      |
 | 422    | `validation_failed`   | Record invalid (unknown `client_id`, missing `generated_at`, settlement no longer a draft, …) |
 | 422    | `invalid_transition`  | State machine refused the transition (e.g. completing twice)    |
+| 422    | `payment_too_low`     | No outstanding settlement is covered by this amount, or none exists |
+| 422    | `invalid_amount`      | A payment's amount is neither an integer nor `null`             |
+| 422    | `no_failed_email`     | `retry_email` on a settlement whose mail didn't fail            |
 | 429    | (no body)             | More than 60 requests a minute from one address, counted across the whole API |
 
 ## Endpoints
@@ -92,26 +129,69 @@ Query parameters:
 | -------- | ----------------------------------------------- |
 | `active` | `true` returns only clients that are not suspended |
 
-```bash
-curl -H "Authorization: Bearer $KIOSK_API_TOKEN" \
-     https://kiosk.example.com/api/v1/clients
-```
-
 ```json
 {
   "clients": [
-    { "id": 1, "name": "Alice", "email": "alice@example.com", "suspended": false },
-    { "id": 2, "name": "Bob", "email": null, "suspended": true }
+    { "id": 1, "name": "Alice", "email": "alice@example.com", "suspended": false,
+      "outstanding_in_cents": 360, "paid_in_cents": 1200 },
+    { "id": 2, "name": "Bob", "email": null, "suspended": true,
+      "outstanding_in_cents": 0, "paid_in_cents": 0 }
   ]
 }
 ```
 
 A client without an `email` cannot receive settlement mails — `send_email` will
-return `422` for it.
+return `422` for it. `outstanding_in_cents` is the sum of the client's
+`completed` settlements, `paid_in_cents` of the `paid` ones. The link to the
+client's own page is left out on purpose (ADR 0006).
+
+### `POST /api/v1/clients`, `PATCH /api/v1/clients/:id`
+
+`{"client": {"name": "Alice", "email": "alice@example.com"}}`. `name` is
+required, `email` must be unique, `null` clears it. Answers `{"client": {…}}`,
+`201` when created.
+
+### `POST /api/v1/clients/:id/suspend`, `POST /api/v1/clients/:id/reinstate`
+
+Each takes the other back. Answers the client.
+
+### `GET /api/v1/payments`
+
+Lists payments, newest first, each with the settlements it paid.
+
+```json
+{
+  "payments": [
+    {
+      "id": 12,
+      "client_id": 1,
+      "client_name": "Alice",
+      "amount_in_cents": 1000,
+      "created_at": "2026-02-10T18:00:00Z",
+      "settlements": [
+        { "id": 42, "monthly_report_title": "Januar 2026", "price_in_cents": 1000 }
+      ]
+    }
+  ]
+}
+```
+
+### `POST /api/v1/clients/:client_id/payments`
+
+`{"payment": {"amount_in_cents": 1500}}` books a payment and marks the client's
+`completed` settlements `paid`, oldest first, as far as the amount covers whole
+ones. `null` pays all of them; a missing amount is a `400`.
+
+`201` with `{"payment": {…}}` as above. `amount_in_cents` in the answer is what
+was booked: the sum of the settlements it paid, so it can be less than what was
+sent.
+
+**Nothing takes a payment back**, and a repeated call pays the next settlements.
+When no answer came, read `payments` before trying again.
 
 ### `GET /api/v1/drinks`
 
-Lists drinks, needed to build settlement positions.
+Lists drinks with their prices.
 
 ```json
 {
@@ -120,16 +200,128 @@ Lists drinks, needed to build settlement positions.
       "id": 7,
       "name": "Pils",
       "price_in_cents": 120,
-      "current_settlement_price_in_cents": 150
+      "current_settlement_price_in_cents": 150,
+      "has_current_settlement_price": true
     }
   ]
 }
 ```
 
 `current_settlement_price_in_cents` is what a position created today would be
-priced at (`price_in_cents` unless a settlement price overrides it). Positions
+priced at: the current settlement price, or `price_in_cents` when
+`has_current_settlement_price` is `false`. Positions
 are priced from the drink price valid at the settlement's `generated_at`, so a
 backdated settlement may use a different price.
+
+### `POST /api/v1/drinks`, `PATCH /api/v1/drinks/:id`
+
+`{"drink": {"name": "Pils", "price_in_cents": 120}}`. Answers `{"drink": {…}}`.
+
+### `GET /api/v1/settlement_prices`
+
+Lists the active settlement prices.
+
+```json
+{
+  "settlement_prices": [
+    {
+      "id": 3,
+      "drink_id": 7,
+      "drink_name": "Pils",
+      "price_in_cents": 150,
+      "valid_from": "2026-01-01",
+      "deactivated_at": null
+    }
+  ]
+}
+```
+
+### `POST /api/v1/settlement_prices`, `PATCH /api/v1/settlement_prices/:id`
+
+`{"settlement_price": {"drink_id": 7, "price_in_cents": 150, "valid_from": "2026-01-01"}}`.
+Answers `{"settlement_price": {…}}`.
+
+### `POST /api/v1/settlement_prices/:id/deactivate`
+
+Answers the price with its `deactivated_at`; the list no longer shows it. A new
+price with the same values restores it.
+
+### `GET /api/v1/inventory`
+
+The stock and the sums of the web UI's start page.
+
+```json
+{
+  "inventory": {
+    "drinks": [
+      {
+        "id": 7,
+        "name": "Pils",
+        "ordered_count": 20,
+        "settled_count": 6,
+        "remaining_count": 14,
+        "purchase_price_in_cents": 1680,
+        "selling_price_in_cents": 2100
+      }
+    ],
+    "ordered_in_cents": 2000,
+    "settled_in_cents": 240,
+    "unsettled_in_cents": 360
+  }
+}
+```
+
+A drink's two prices value its remaining count. `settled_in_cents` sums the
+`paid` settlements, `unsettled_in_cents` ("Open" on the page) the `completed`
+ones. The page's "Status" is `settled_in_cents` minus `ordered_in_cents`.
+
+### `GET /api/v1/orders`
+
+Lists orders, newest first, with their positions.
+
+```json
+{
+  "orders": [
+    {
+      "id": 5,
+      "ordered_at": "2026-01-15",
+      "price_in_cents": 2400,
+      "deposit_in_cents": 300,
+      "total_price_in_cents": 2700,
+      "invoice_filename": "invoice.pdf",
+      "positions": [
+        {
+          "id": 31,
+          "order_id": 5,
+          "drink_id": 7,
+          "drink_name": "Pils",
+          "amount": 20,
+          "price_in_cents": 2400,
+          "deposit_in_cents": 300,
+          "total_price_in_cents": 2700
+        }
+      ]
+    }
+  ]
+}
+```
+
+`invoice_filename` is `null` when no invoice is attached.
+
+### `GET /api/v1/orders/:id/invoice`
+
+The attached invoice, always as `application/octet-stream`. `404` when none is
+attached. `bin/kiosk-api order-invoice 5 --output invoice.pdf` saves it.
+
+### `POST /api/v1/orders`, `PATCH /api/v1/orders/:id`
+
+Flat fields `ordered_at` and `invoice` (see "Uploads"); a new invoice replaces
+the old one. Answers `{"order": {…}}`.
+
+### `POST /api/v1/orders/:order_id/positions`, `PATCH /api/v1/order_positions/:id`
+
+`{"position": {"drink_id": 7, "amount": 20, "price_in_cents": 2400, "deposit_in_cents": 300}}`.
+Price and deposit are for the whole line. Answers `{"position": {…}}`.
 
 ### `GET /api/v1/monthly_reports`
 
@@ -147,7 +339,7 @@ completed reports are listed together; an unknown state returns an empty list.
       "description": "…",
       "state": "completed",
       "completed_at": "2026-02-05T18:30:00Z",
-      "image_url": "https://kiosk.example.com/rails/active_storage/…/inventur.jpg",
+      "overall_amount": 87,
       "image_filename": "inventur.jpg",
       "image_content_type": "image/jpeg",
       "created_at": "2026-02-01T09:00:00Z"
@@ -156,20 +348,23 @@ completed reports are listed together; an unknown state returns an empty list.
 }
 ```
 
-```bash
-curl -H "Authorization: Bearer $KIOSK_API_TOKEN" \
-     "https://kiosk.example.com/api/v1/monthly_reports?state=draft"
-```
+`overall_amount` is the number of drinks in all its settlements.
 
 A report can have one file attached (the inventory sheet). Despite the field
 names it is not always an image — scans are uploaded as PDFs, so check
-`image_content_type` before rendering. All three fields are `null` when there
-is no attachment. The URL is a short-lived,
-already-signed storage link: fetch it **without** the API token, and fetch it
-soon — it expires within minutes, so re-read the report instead of storing it.
+`image_content_type` before rendering. Both fields are `null` when there is no
+attachment. `GET …/image` below answers the file.
 
-Monthly reports are created and edited in the web UI; the API only lists them,
-exposes the image and flips the completion marker.
+### `POST /api/v1/monthly_reports`, `PATCH /api/v1/monthly_reports/:id`
+
+Flat fields `title`, `description` and `image` (see "Uploads"); a new file
+replaces the old one. Answers `{"monthly_report": {…}}`. Creating a report with
+none of the three is a `400` / `parameter_missing`, because nothing deletes one.
+
+### `GET /api/v1/monthly_reports/:id/image`
+
+The attached file, always as `application/octet-stream`; `image_content_type` in
+the list names its real type. `404` when nothing is attached.
 
 ### `POST /api/v1/monthly_reports/:id/complete`
 
@@ -191,7 +386,7 @@ Both return the updated report:
     "description": "…",
     "state": "completed",
     "completed_at": "2026-02-05T18:30:00Z",
-    "image_url": null,
+    "overall_amount": 87,
     "image_filename": null,
     "image_content_type": null,
     "created_at": "2026-02-01T09:00:00Z"
@@ -199,17 +394,23 @@ Both return the updated report:
 }
 ```
 
+### `POST /api/v1/monthly_reports/:id/complete_settlements`
+
+Completes every `draft` settlement of the report and answers
+`{"completed_settlement_ids": [42, 43]}`; `reopen` takes each back.
+
+### `POST /api/v1/monthly_reports/:id/schedule_settlement_emails`
+
+Mails every `completed` or `paid` settlement of the report that wasn't mailed
+yet and whose client has an email address. Answers `{"scheduled_emails": 2}`. A
+sent mail can't be taken back; a repeated call mails nobody twice.
+
 ### `GET /api/v1/settlements`
 
 Lists settlements, newest first, each with its positions.
 
 Query parameters: `client_id`, `monthly_report_id`, `state`
 (`draft` | `completed` | `paid`).
-
-```bash
-curl -H "Authorization: Bearer $KIOSK_API_TOKEN" \
-     "https://kiosk.example.com/api/v1/settlements?client_id=1&state=draft"
-```
 
 ### `GET /api/v1/settlements/:id`
 
@@ -229,6 +430,9 @@ Returns one settlement.
     "paid_at": null,
     "email_sent_at": null,
     "email_first_opened_at": null,
+    "failed_email": null,
+    "emailable": false,
+    "reopenable": false,
     "price_in_cents": 360,
     "positions": [
       {
@@ -244,7 +448,9 @@ Returns one settlement.
 }
 ```
 
-`price_in_cents` on the settlement is the sum of its positions.
+`price_in_cents` on the settlement is the sum of its positions. `failed_email` is
+`{"error": "…", "message": "…"}` when delivering the mail failed. `emailable` and
+`reopenable` say whether `send_email` and `reopen` would be accepted now.
 
 ### `POST /api/v1/settlements`
 
@@ -259,22 +465,18 @@ are priced by the server; sending a price is not possible.
 | `settlement.paid_at`           | no       | Timestamp; normally set through payments |
 | `settlement.positions[]`       | no       | `drink_id` + `amount`                   |
 
-```bash
-curl -X POST \
-     -H "Authorization: Bearer $KIOSK_API_TOKEN" \
-     -H "Content-Type: application/json" \
-     -d '{
-           "settlement": {
-             "client_id": 1,
-             "monthly_report_id": 4,
-             "generated_at": "2026-01-31",
-             "positions": [
-               { "drink_id": 7, "amount": 3 },
-               { "drink_id": 9, "amount": 1 }
-             ]
-           }
-         }' \
-     https://kiosk.example.com/api/v1/settlements
+```json
+{
+  "settlement": {
+    "client_id": 1,
+    "monthly_report_id": 4,
+    "generated_at": "2026-01-31",
+    "positions": [
+      { "drink_id": 7, "amount": 3 },
+      { "drink_id": 9, "amount": 1 }
+    ]
+  }
+}
 ```
 
 `201 Created` with the settlement (same shape as `GET`). The settlement starts
@@ -286,12 +488,8 @@ created and the response is `422`.
 Updates `client_id`, `monthly_report_id`, `generated_at` or `paid_at`. Positions
 are managed through their own endpoints.
 
-```bash
-curl -X PATCH \
-     -H "Authorization: Bearer $KIOSK_API_TOKEN" \
-     -H "Content-Type: application/json" \
-     -d '{"settlement": {"generated_at": "2026-02-28"}}' \
-     https://kiosk.example.com/api/v1/settlements/42
+```json
+{"settlement": {"generated_at": "2026-02-28"}}
 ```
 
 `200 OK` with the updated settlement.
@@ -301,9 +499,15 @@ Only a `draft` settlement accepts changes to `client_id`, `monthly_report_id` or
 `validation_failed`, e.g.
 `"message": "Generated at can no longer be changed once the settlement is completed"`.
 
-Note: changing `generated_at` does **not** re-price existing positions — prices
-are captured when a position is created. Delete and recreate positions if the
-pricing date matters.
+Note: changing `generated_at` does **not** re-price existing positions. A
+position is priced whenever it is saved, so send each one's `amount` again, even
+unchanged, through `PATCH /api/v1/settlement_positions/:id` if the pricing date
+matters.
+
+### `DELETE /api/v1/settlements/:id`
+
+`204 No Content`. Deletes a `draft` with its positions; any other settlement is
+refused with `422` / `validation_failed`. It can't be undone.
 
 ### Positions of a completed settlement
 
@@ -317,12 +521,8 @@ below return `422` / `validation_failed` with
 Adds a position. The price is derived from the drink price valid at the
 settlement's `generated_at`.
 
-```bash
-curl -X POST \
-     -H "Authorization: Bearer $KIOSK_API_TOKEN" \
-     -H "Content-Type: application/json" \
-     -d '{"position": {"drink_id": 7, "amount": 3}}' \
-     https://kiosk.example.com/api/v1/settlements/42/positions
+```json
+{"position": {"drink_id": 7, "amount": 3}}
 ```
 
 ```json
@@ -338,26 +538,20 @@ curl -X POST \
 }
 ```
 
-### `PATCH /api/v1/settlements/:settlement_id/positions/:id`
+### `PATCH /api/v1/settlement_positions/:id`
 
-Updates `drink_id` and/or `amount`. Note that updating does not re-derive the
-price — set `amount` at creation time, or delete and recreate the position, when
-the price must follow.
+Updates `drink_id` and/or `amount`, by the position's own id. Saving it re-prices
+it from the drink price valid at the settlement's `generated_at`.
 
-### `DELETE /api/v1/settlements/:settlement_id/positions/:id`
+### `DELETE /api/v1/settlement_positions/:id`
 
-`204 No Content`.
+`204 No Content`. It can't be undone.
 
 ### `POST /api/v1/settlements/:id/complete`
 
 Moves the settlement from `draft` to `completed` and stamps `completed_at`.
 Completed settlements are what the client's outstanding balance is computed
 from.
-
-```bash
-curl -X POST -H "Authorization: Bearer $KIOSK_API_TOKEN" \
-     https://kiosk.example.com/api/v1/settlements/42/complete
-```
 
 `200 OK` with the settlement. Calling it on a settlement that is not `draft`
 returns `422` / `invalid_transition`.
@@ -366,11 +560,6 @@ returns `422` / `invalid_transition`.
 
 Moves a `completed` settlement back to `draft` and clears `completed_at`, so a
 mistake can be fixed. Completing it again stamps a fresh `completed_at`.
-
-```bash
-curl -X POST -H "Authorization: Bearer $KIOSK_API_TOKEN" \
-     https://kiosk.example.com/api/v1/settlements/42/reopen
-```
 
 `200 OK` with the settlement. It is refused with `422` / `invalid_transition`
 once the client has seen or paid the amount:
@@ -385,11 +574,6 @@ A `draft` settlement is refused the same way (`… from 'draft'.`).
 Enqueues the settlement email to the client and stamps `email_sent_at`.
 Delivery happens in the background (Solid Queue), so a `200` means "queued",
 not "in the inbox".
-
-```bash
-curl -X POST -H "Authorization: Bearer $KIOSK_API_TOKEN" \
-     https://kiosk.example.com/api/v1/settlements/42/send_email
-```
 
 `200 OK` with the settlement (now carrying `email_sent_at`).
 
@@ -406,113 +590,38 @@ retry never mails the client twice.
 
 `email_first_opened_at` is filled in later, when the client opens the mail.
 
+### `POST /api/v1/settlements/:id/retry_email`
+
+Runs a failed mail again (`failed_email` in the settlement); it still counts as
+the one send. `200 OK` with the settlement, `422` / `no_failed_email` when there
+is nothing to retry.
+
 ## The typical workflow
 
 ```bash
-export KIOSK_API_TOKEN=…
-export KIOSK_API=https://kiosk.example.com/api/v1
-AUTH="Authorization: Bearer $KIOSK_API_TOKEN"
-JSON="Content-Type: application/json"
-
 # 1. Who can be settled, and against which report?
-curl -s -H "$AUTH" "$KIOSK_API/clients?active=true"
-curl -s -H "$AUTH" "$KIOSK_API/monthly_reports"
-curl -s -H "$AUTH" "$KIOSK_API/drinks"
+bin/kiosk-api clients --active
+bin/kiosk-api monthly-reports --state draft
+bin/kiosk-api drinks
 
 # 2. Create the settlement including its positions
-SETTLEMENT_ID=$(curl -s -X POST -H "$AUTH" -H "$JSON" \
-  -d '{"settlement":{"client_id":1,"monthly_report_id":4,"generated_at":"2026-01-31",
-       "positions":[{"drink_id":7,"amount":3}]}}' \
-  "$KIOSK_API/settlements" | jq -r .settlement.id)
+bin/kiosk-api create-settlement --json - <<'JSON'
+{"settlement": {"client_id": 1, "monthly_report_id": 4, "generated_at": "2026-01-31",
+                "positions": [{"drink_id": 7, "amount": 3}]}}
+JSON
 
 # 3. Correct it if needed
-curl -s -X POST -H "$AUTH" -H "$JSON" \
-  -d '{"position":{"drink_id":9,"amount":1}}' \
-  "$KIOSK_API/settlements/$SETTLEMENT_ID/positions"
+bin/kiosk-api add-position 42 --json - <<<'{"position": {"drink_id": 9, "amount": 1}}'
 
 # 4. Complete it
-curl -s -X POST -H "$AUTH" "$KIOSK_API/settlements/$SETTLEMENT_ID/complete"
+bin/kiosk-api complete 42
 
 # 5. Mail it to the client
-curl -s -X POST -H "$AUTH" "$KIOSK_API/settlements/$SETTLEMENT_ID/send_email"
+bin/kiosk-api send-email 42 --confirm
 
 # 6. Once every settlement of that month exists, mark the report as completed
-curl -s -X POST -H "$AUTH" "$KIOSK_API/monthly_reports/4/complete"
+bin/kiosk-api complete-report 4
+
+# 7. When the client has paid
+bin/kiosk-api create-payment 1 --confirm --json - <<<'{"payment": {"amount_in_cents": 360}}'
 ```
-
-Payments are deliberately not part of this API — settle and mail here, book
-payments in the web UI.
-
-## Calling the API from this repo
-
-`KioskApi::Client` (`lib/kiosk_api/client.rb`) is a dependency-free
-(`net/http`) wrapper. It reads the token from `API_TOKEN` or else the shared login
-`kiosk-api-token` (`~/.claude/skills/access/login read`), and the host from `KIOSK_API_URL`, unwraps the top-level response key, and raises
-`KioskApi::RequestError` (with `#status`, `#code`, `#body`) on any non-2xx.
-
-```ruby
-client = KioskApi::Client.new                      # or: .new(url:, token:)
-
-client.clients(active: true)                       # => [ { "id" => 1, … }, … ]
-client.drinks
-client.monthly_reports(state: "draft")
-client.complete_monthly_report(4)
-client.reopen_monthly_report(4)
-client.monthly_report_image(4)                     # => [ "inventur.jpg", "\xFF\xD8…" ] or nil
-client.settlements(client_id: 1, state: "draft")
-client.settlement(42)
-
-settlement = client.create_settlement(
-  client_id: 1, monthly_report_id: 4, generated_at: "2026-01-31",
-  positions: [ { drink_id: 7, amount: 3 } ]
-)
-
-client.update_settlement(settlement["id"], generated_at: "2026-02-28")
-client.add_position(settlement["id"], drink_id: 9, amount: 1)
-client.update_position(settlement["id"], position_id, amount: 2)
-client.delete_position(settlement["id"], position_id)
-client.complete_settlement(settlement["id"])
-client.reopen_settlement(settlement["id"])
-client.send_settlement_email(settlement["id"])
-```
-
-It needs no Rails: `ruby -r./lib/kiosk_api -r./lib/kiosk_api/client -e …` works,
-and inside `bin/rails console` it is autoloaded.
-
-### `script/api`
-
-The same thing as a CLI, printing pretty JSON. It loads `.env` itself and
-otherwise takes the token from the shared login, so it works straight from a
-checkout:
-
-```bash
-script/api clients --active
-script/api drinks
-script/api monthly-reports --state draft
-script/api settlements --client-id 1 --state draft
-script/api settlement 42
-
-script/api complete-report 4
-script/api reopen-report 4
-script/api report-image 4 --output inventur.jpg   # writes the file, prints a summary
-
-script/api create-settlement --client-id 1 --monthly-report-id 4 \
-                             --generated-at 2026-01-31 --positions 7:3,9:1
-script/api update-settlement 42 --generated-at 2026-02-28
-script/api add-position 42 --drink-id 9 --amount 1
-script/api update-position 42 91 --amount 2
-script/api delete-position 42 91
-script/api complete 42
-script/api reopen 42
-script/api send-email 42
-```
-
-`--positions` takes `DRINK_ID:AMOUNT` pairs separated by commas. Errors print
-the API's message to stderr and exit non-zero, e.g.
-
-```
-422 invalid_transition: Event 'complete' cannot transition from 'completed'.
-```
-
-Run `script/api` without arguments for the full usage. To point it at a local
-server: `KIOSK_API_URL=http://localhost:3050 script/api clients`.

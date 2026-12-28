@@ -6,15 +6,15 @@ description: Read a draft monthly report's tally sheet (image or PDF) and create
 # Create settlements from a monthly report sheet
 
 Turns the handwritten tally sheet attached to a monthly report into settlements,
-one per client, via `script/api`. Every write is confirmed by the user first.
+one per client, via `bin/kiosk-api`. Every write is confirmed by the user first.
 
-All API calls go to **production** (`script/api` defaults to
+All API calls go to **production** (`bin/kiosk-api` defaults to
 `https://kiosk.grekko.de`). See `docs/api.md`.
 
 ## 1. Pick the report
 
 ```bash
-script/api monthly-reports --state draft
+bin/kiosk-api monthly-reports --state draft
 ```
 
 Ask the user which one (AskUserQuestion, one option per draft report, newest
@@ -23,7 +23,7 @@ first). If there is exactly one draft, still confirm it.
 Then check whether it is already settled:
 
 ```bash
-script/api settlements --monthly-report-id <id>
+bin/kiosk-api settlements --monthly-report-id <id>
 ```
 
 If settlements exist, list the client names and stop unless the user says to
@@ -33,11 +33,12 @@ those clients. Clients that already have a settlement are skipped in step 5.
 ## 2. Fetch the attachment
 
 ```bash
-script/api report-image <id> --output <scratchpad>/report-<id>.<ext>
+bin/kiosk-api report-image <id> --output <scratchpad>/report-<id>.<ext>
 ```
 
 `<scratchpad>` is the session scratchpad directory. The attachment may be a JPEG,
-PNG **or PDF** (`image_content_type` in the API payload says which). Read it with
+PNG **or PDF** (`image_content_type` in step 1's answer says which, and so gives
+`<ext>`; it is `null` when nothing is attached). Read it with
 the Read tool — PDFs need `pages: "1"`.
 
 If the report has no attachment, say so and stop.
@@ -59,8 +60,8 @@ time specifically for lone marks before presenting anything.
 Map names against live data — never against a hardcoded table:
 
 ```bash
-script/api clients
-script/api drinks
+bin/kiosk-api clients
+bin/kiosk-api drinks
 ```
 
 **Drinks:** match the column header against `name`, then verify the header's
@@ -96,13 +97,15 @@ count is correct. Never skip ahead to step 5 on an unconfirmed table.
 Ask explicitly whether to create the settlements. Only on a clear yes:
 
 ```bash
-script/api create-settlement --client-id <id> --monthly-report-id <report-id> \
-                             --generated-at <YYYY-MM-DD> --positions <drink_id>:<amount>,...
+bin/kiosk-api create-settlement --json - <<'JSON'
+{"settlement": {"client_id": <id>, "monthly_report_id": <report-id>, "generated_at": "<YYYY-MM-DD>",
+                "positions": [{"drink_id": <drink_id>, "amount": <amount>}, ...]}}
+JSON
 ```
 
 - One call per client with at least one non-zero count. Clients with an empty row
   get no settlement.
-- `--generated-at` defaults to the **date part of the report's `created_at`**
+- `generated_at` defaults to the **date part of the report's `created_at`**
   (that is the existing convention — e.g. report "Februar 2026", created
   2026-03-02, has settlements generated_at 2026-03-02). Show the date in the
   confirmation and let the user override.
@@ -110,10 +113,12 @@ script/api create-settlement --client-id <id> --monthly-report-id <report-id> \
   remaining clients because one failed.
 
 Afterwards print what was created (client, positions, `price_in_cents`) and the
-report's `overall_amount` for a sanity check.
+report's `overall_amount` (`bin/kiosk-api monthly-reports --state draft`, read
+again) for a sanity check.
 
 ## 6. Stop there
 
 Do **not** complete the settlements, send settlement emails, or complete the
 monthly report. Those are separate, explicit asks
-(`script/api complete <id>`, `send-email <id>`, `complete-report <id>`).
+(`bin/kiosk-api complete <id>`, `complete-report <id>`; `send-email <id>` can't be
+undone and needs `--confirm`, only when the user asked for exactly that).

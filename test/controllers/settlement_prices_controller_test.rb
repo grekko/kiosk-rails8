@@ -79,6 +79,24 @@ class SettlementPricesControllerTest < ActionDispatch::IntegrationTest
     assert_not_nil price.reload.deactivated_at
   end
 
+  test "edit preselects the price's own drink and offers no other drink with an active price" do
+    free, taken, own = %w[Free Taken Own].map { Drink.create!(name: it, price_in_cents: 100) }
+    SettlementPrice.create!(drink: taken, price_in_cents: 150, valid_from: "2026-01-01")
+    # Two active prices of one drink: the other one must not hide it either
+    price = 2.times.map { SettlementPrice.create!(drink: own, price_in_cents: 150, valid_from: "2026-01-01") }.last
+
+    get edit_settlement_price_path(price)
+
+    assert_select "select#settlement_price_drink_id option", count: 2
+    assert_select "select#settlement_price_drink_id option[value='#{free.id}']"
+    assert_select "select#settlement_price_drink_id option[selected]", text: "Own", count: 1
+
+    get new_settlement_price_path
+
+    assert_select "select#settlement_price_drink_id option", text: "Free", count: 1
+    assert_select "select#settlement_price_drink_id option", count: 1
+  end
+
   private
 
   def create_price(price_in_cents: 120)

@@ -283,7 +283,53 @@ class SettlementTest < ActiveSupport::TestCase
     Settlement.define_singleton_method(:failed_email_executions, original) if original
   end
 
+  test "a draft is deleted with its positions" do
+    settlement = create_settlement
+    position = add_position(settlement)
+
+    assert settlement.destroy
+
+    assert_not SettlementPosition.exists?(position.id)
+  end
+
+  test "a completed or paid settlement can't be deleted and keeps its positions" do
+    settlement = create_settlement
+    position = add_position(settlement)
+    without_positions = create_settlement(client: settlement.client) # positions would refuse by themselves
+
+    %i[complete! mark_paid!].each do |step|
+      [ settlement, without_positions ].each do |record|
+        record.public_send(step)
+        assert_not record.destroy, "#{step}, #{record.positions.size} positions"
+        assert_equal [ "Only a draft settlement can be deleted" ], record.errors[:base]
+        assert Settlement.exists?(record.id)
+      end
+      assert SettlementPosition.exists?(position.id)
+    end
+  end
+
+  test "emailable? is false for a draft, and asking doesn't re-price its positions" do
+    settlement = create_settlement
+    add_position(settlement).drink.update!(price_in_cents: 999)
+    settlement = Settlement.includes(positions: :drink).find(settlement.id)
+
+    assert_not settlement.emailable?
+    assert_equal 120, settlement.price_in_cents
+  end
+
+  test "emailable? is true once completed, until the email was sent" do
+    settlement = create_settlement.tap(&:complete!)
+    assert settlement.emailable?
+
+    settlement.update!(email_sent_at: Time.current)
+    assert_not settlement.emailable?
+  end
+
   private
+
+  def add_position(settlement)
+    settlement.positions.create!(drink: Drink.create!(name: "Pils-#{SecureRandom.hex(4)}", price_in_cents: 120), amount: 1)
+  end
 
   # Makes the queue adapter raise error_class. Active Job turns ActiveJob::EnqueueError into a
   # false return from deliver_later; any other error (e.g. SolidQueue::Job::EnqueueError) propagates.

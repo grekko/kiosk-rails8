@@ -1,5 +1,5 @@
 class Api::V1::SettlementsController < Api::InternalController
-  before_action :set_settlement, only: %i[ show update complete reopen send_email ]
+  before_action :set_settlement, only: %i[ show update destroy complete reopen send_email retry_email ]
 
   def index
     settlements = Settlement.includes(:client, :monthly_report, positions: :drink).newest_first
@@ -7,7 +7,11 @@ class Api::V1::SettlementsController < Api::InternalController
     settlements = settlements.where(monthly_report_id: params[:monthly_report_id]) if params[:monthly_report_id].present?
     settlements = settlements.where(aasm_state: params[:state]) if params[:state].present?
 
-    render json: { settlements: settlements.map { |settlement| Api::SettlementSerializer.call(settlement) } }
+    failed_emails = Settlement.failed_email_executions
+
+    render json: {
+      settlements: settlements.map { |settlement| Api::SettlementSerializer.call(settlement, failed_email: failed_emails[settlement.id]) }
+    }
   end
 
   def show
@@ -34,6 +38,12 @@ class Api::V1::SettlementsController < Api::InternalController
     render_settlement
   end
 
+  def destroy
+    @settlement.destroy!
+
+    head :no_content
+  end
+
   def complete
     @settlement.complete!
 
@@ -52,6 +62,14 @@ class Api::V1::SettlementsController < Api::InternalController
     render_settlement
   end
 
+  def retry_email
+    unless @settlement.retry_failed_email
+      return render_error("no_failed_email", "There is no failed email to retry", :unprocessable_entity)
+    end
+
+    render_settlement
+  end
+
   private
 
   def set_settlement
@@ -59,7 +77,9 @@ class Api::V1::SettlementsController < Api::InternalController
   end
 
   def render_settlement(status: :ok)
-    render json: { settlement: Api::SettlementSerializer.call(@settlement) }, status: status
+    failed_email = Settlement.failed_email_executions[@settlement.id]
+
+    render json: { settlement: Api::SettlementSerializer.call(@settlement, failed_email:) }, status: status
   end
 
   def create_params

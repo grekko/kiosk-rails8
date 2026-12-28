@@ -1,6 +1,8 @@
 require "test_helper"
 
 class MonthlyReportTest < ActiveSupport::TestCase
+  include ActionMailer::TestHelper
+
   test "reports start out as drafts" do
     report = MonthlyReport.create!(title: "January")
 
@@ -52,5 +54,45 @@ class MonthlyReportTest < ActiveSupport::TestCase
     assert_not_includes MonthlyReport.by_state("draft"), completed
     assert_includes MonthlyReport.by_state("completed"), completed
     assert_empty MonthlyReport.by_state("nonsense")
+  end
+
+  test "complete_settlements! completes the drafts and returns only those" do
+    report = MonthlyReport.create!(title: "January")
+    drafts = [ settlement(report), settlement(report) ]
+    done = settlement(report).tap(&:complete!)
+    other = settlement(MonthlyReport.create!(title: "February"))
+
+    assert_equal drafts.sort_by(&:id), report.complete_settlements!.sort_by(&:id)
+
+    assert (drafts + [ done ]).all? { it.reload.completed? }
+    assert other.reload.draft?
+  end
+
+  test "schedule_settlement_emails! mails each completed settlement once and leaves drafts alone" do
+    report = MonthlyReport.create!(title: "January")
+    completed = settlement(report).tap(&:complete!)
+    draft = settlement(report)
+
+    assert_enqueued_emails 1 do
+      assert_equal [ 1, 0 ], 2.times.map { report.schedule_settlement_emails! }
+    end
+
+    assert_not_nil completed.reload.email_sent_at
+    assert_nil draft.reload.email_sent_at
+  end
+
+  test "overall_amount counts the drinks of all its settlements" do
+    report = MonthlyReport.create!(title: "January")
+    drink = Drink.create!(name: "Pils", price_in_cents: 120)
+    [ 3, 2 ].each { |amount| settlement(report).positions.create!(drink:, amount:) }
+
+    assert_equal 5, report.overall_amount
+  end
+
+  private
+
+  def settlement(monthly_report)
+    client = Client.create!(name: "Alice", email: "alice-#{SecureRandom.hex(4)}@example.com")
+    Settlement.create!(client:, monthly_report:, generated_at: Date.current)
   end
 end

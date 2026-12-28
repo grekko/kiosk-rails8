@@ -4,6 +4,8 @@ class Settlement < ApplicationRecord
   belongs_to :client
   belongs_to :monthly_report
   belongs_to :payment, optional: true
+  # Before `positions`, whose dependent: :destroy would otherwise run first
+  before_destroy :must_be_draft_to_destroy
   has_many :positions, class_name: "SettlementPosition", dependent: :destroy
 
   scope :newest_first, -> { order(generated_at: :desc) }
@@ -45,6 +47,9 @@ class Settlement < ApplicationRecord
   def price_in_cents
     positions.sum(&:price_in_cents)
   end
+
+  # A draft is never emailable. Checked first, because validating its positions would re-price them in memory.
+  def emailable? = !draft? && valid?(:email_delivery)
 
   # Claims the send with one conditional UPDATE before enqueueing, so of two concurrent sends
   # (a double click, the batch beside a manual send) only one enqueues. with_lock doesn't lock rows on SQLite.
@@ -108,6 +113,13 @@ class Settlement < ApplicationRecord
     return if aasm_state_in_database == "draft"
 
     (changed & LOCKED_ATTRIBUTES).each { |attribute| errors.add(attribute, LOCKED_MESSAGE) }
+  end
+
+  def must_be_draft_to_destroy
+    return if draft?
+
+    errors.add(:base, "Only a draft settlement can be deleted")
+    throw :abort
   end
 
   def client_must_have_email

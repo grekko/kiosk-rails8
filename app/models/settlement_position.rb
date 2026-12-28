@@ -4,8 +4,8 @@ class SettlementPosition < ApplicationRecord
   belongs_to :settlement
   belongs_to :drink
 
-  validates :amount, presence: true, numericality: true
-  validates :price_in_cents, presence: true, numericality: true
+  validates :amount, presence: true, numericality: { only_integer: true }
+  validates :price_in_cents, presence: true, numericality: { only_integer: true }
 
   # Only a real change: Settlement#valid?(:email_delivery) re-validates unchanged loaded positions too.
   validate :settlement_must_be_draft, if: -> { new_record? || changed? }

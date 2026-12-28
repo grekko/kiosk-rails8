@@ -29,14 +29,14 @@ The admin UI asks for a login in every environment (ADR 0003). Users come from `
 
 ## JSON API
 
-Clients and the settlement workflow (create, update, complete, mail) are also available as an internal JSON API under `/api/v1`, authenticated with a bearer token from the Rails credentials (`internal_api.token`).
+Everything the web UI does is also available as an internal JSON API under `/api/v1`, authenticated with a bearer token from the Rails credentials (`internal_api.token`).
 
-Call it from this repo with `KioskApi::Client` or the `script/api` CLI, both of which take the token from `~/.claude/skills/access/login read kiosk-api-token` (or `API_TOKEN`) and the optional `KIOSK_API_URL` from `.env`:
+Call it with `bin/kiosk-api`, which talks to production and takes the token from `~/.claude/skills/access/login read kiosk-api-token`. For a local server set both `KIOSK_API_URL` and `KIOSK_API_TOKEN`; `.env` is not read.
 
 ```bash
-script/api clients --active
-script/api create-settlement --client-id 1 --monthly-report-id 4 --generated-at 2026-01-31 --positions 7:3
-script/api complete 42 && script/api send-email 42
+bin/kiosk-api --help
+bin/kiosk-api clients --active
+bin/kiosk-api complete 42 && bin/kiosk-api send-email 42 --confirm
 ```
 
 See [docs/api.md](docs/api.md).

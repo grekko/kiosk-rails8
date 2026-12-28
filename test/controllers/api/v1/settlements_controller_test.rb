@@ -2,6 +2,8 @@ require "test_helper"
 
 class Api::V1::SettlementsControllerTest < ActionDispatch::IntegrationTest
   include ApiHelpers
+  include QueryCountHelpers
+  include SolidQueueHelpers
 
   setup do
     @client = Client.create!(name: "Alice-#{SecureRandom.hex(4)}", email: "alice-#{SecureRandom.hex(4)}@example.com")
@@ -229,6 +231,42 @@ class Api::V1::SettlementsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "validation_failed", response.parsed_body["error"]
     assert_includes response.parsed_body["message"], "Only a completed or paid settlement can be emailed"
     assert_nil settlement.reload.email_sent_at
+  end
+
+  test "index runs the same number of queries for more completed settlements" do
+    add = -> { create_settlement.tap { it.positions.create!(drink: @drink, amount: 1) }.complete! }
+    add.call
+    few = count_queries { get api_v1_settlements_path, headers: api_headers }
+    3.times { add.call }
+
+    assert_equal few, count_queries { get api_v1_settlements_path, headers: api_headers }
+    assert_equal [ [ true, true ] ], response.parsed_body["settlements"].map { it.values_at("emailable", "reopenable") }.uniq
+  end
+
+  test "destroy answers 204 for a draft and 422 for a completed settlement" do
+    delete api_v1_settlement_path(create_settlement), headers: api_headers
+    assert_response :no_content
+
+    delete api_v1_settlement_path(create_settlement.tap(&:complete!)), headers: api_headers
+    assert_response :unprocessable_entity
+    assert_equal "validation_failed", response.parsed_body["error"]
+  end
+
+  test "a failed mail is shown and can be retried once" do
+    load_solid_queue_tables
+    settlement = create_settlement.tap(&:complete!)
+    fail_settlement_email(settlement)
+
+    get api_v1_settlements_path, headers: api_headers
+    assert_equal({ "error" => "RuntimeError", "message" => "Postmark is down" }, response.parsed_body["settlements"].sole["failed_email"])
+
+    post retry_email_api_v1_settlement_path(settlement), headers: api_headers
+    assert_response :success
+    assert_nil response.parsed_body["settlement"]["failed_email"]
+
+    post retry_email_api_v1_settlement_path(settlement), headers: api_headers
+    assert_response :unprocessable_entity
+    assert_equal "no_failed_email", response.parsed_body["error"]
   end
 
   private
