@@ -67,6 +67,9 @@ prints `401`: the app answers, and nothing stands in front of it.
   is an upload, see "Uploads".
 - All prices and sums are integers in **cents**. All timestamps are ISO 8601;
   `generated_at`, `ordered_at` and `valid_from` are plain dates (`YYYY-MM-DD`).
+- Prices, deposits and amounts are whole numbers: `1.5` is refused with `422`. A
+  price or deposit left out when a drink, a settlement price or an order's
+  position is created is `0`.
 - Successful responses wrap the payload in a top-level key (`clients`,
   `settlement`, `position`, …).
 - A settlement's `state` is one of `draft`, `completed`, `paid`.
