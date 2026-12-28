@@ -17,11 +17,11 @@ class Client < ApplicationRecord
   end
 
   def suspend!
-    update(suspended_at: Time.current)
+    update!(suspended_at: Time.current)
   end
 
   def reinstate!
-    update(suspended_at: nil)
+    update!(suspended_at: nil)
   end
 
   def outstanding_payment_sum_in_cents = settlements_sum_in_cents(:completed)

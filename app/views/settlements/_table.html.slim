@@ -49,5 +49,5 @@
               - else
                 - if failed_email
                   = button_to "Retry email", retry_email_settlement_path(settlement), method: :patch
-                - elsif settlement.valid?(:email_delivery)
+                - elsif settlement.emailable?
                   = button_to "Send Mail", schedule_email_settlement_path(settlement), method: :patch, data: { turbo_confirm: "Sure?" }

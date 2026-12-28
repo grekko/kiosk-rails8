@@ -1,6 +1,6 @@
 # The API follows the Blueprint's api.md
 
-Status: accepted, 2026-12-16
+Status: accepted, 2026-12-16. Its last "Kept" point (scope) is replaced by ADR 0006, which also replaces `script/api` and `KioskApi::Client` with `bin/kiosk-api`.
 
 ## Context
 

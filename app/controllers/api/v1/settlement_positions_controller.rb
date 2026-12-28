@@ -1,9 +1,9 @@
 class Api::V1::SettlementPositionsController < Api::InternalController
-  before_action :set_settlement
   before_action :set_position, only: %i[ update destroy ]
 
   def create
-    @position = @settlement.positions.create!(position_params)
+    settlement = Settlement.find(params.expect(:settlement_id))
+    @position = settlement.positions.create!(position_params)
 
     render_position(status: :created)
   end
@@ -22,12 +22,8 @@ class Api::V1::SettlementPositionsController < Api::InternalController
 
   private
 
-  def set_settlement
-    @settlement = Settlement.find(params.expect(:settlement_id))
-  end
-
   def set_position
-    @position = @settlement.positions.find(params.expect(:id))
+    @position = SettlementPosition.find(params.expect(:id))
   end
 
   def render_position(status: :ok)

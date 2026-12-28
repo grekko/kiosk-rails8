@@ -20,24 +20,50 @@ Rails.application.routes.draw do
   namespace :api do
     namespace :v1 do
       get "ping", to: "ping#show"
-      resources :clients, only: %i[index]
-      resources :drinks, only: %i[index]
-      resources :monthly_reports, only: %i[index] do
+      get "inventory", to: "inventory#show"
+      resources :drinks, only: %i[index create update]
+      resources :payments, only: %i[index]
+
+      resources :clients, only: %i[index create update] do
         member do
+          post :suspend
+          post :reinstate
+        end
+        resources :payments, only: %i[create]
+      end
+
+      resources :settlement_prices, only: %i[index create update] do
+        post :deactivate, on: :member
+      end
+
+      resources :orders, only: %i[index create update] do
+        resources :positions, controller: "order_positions", only: %i[create]
+      end
+
+      resources :monthly_reports, only: %i[index create update] do
+        member do
+          get :image
           post :complete
           post :reopen
+          post :complete_settlements
+          post :schedule_settlement_emails
         end
       end
 
-      resources :settlements, only: %i[index show create update] do
+      resources :settlements, only: %i[index show create update destroy] do
         member do
           post :complete
           post :reopen
           post :send_email
+          post :retry_email
         end
 
-        resources :positions, controller: "settlement_positions", only: %i[create update destroy]
+        resources :positions, controller: "settlement_positions", only: %i[create]
       end
+
+      # One id per path: a command of bin/kiosk-api takes one argument
+      resources :order_positions, only: %i[update]
+      resources :settlement_positions, only: %i[update destroy]
     end
   end
 

@@ -1,6 +1,15 @@
 class DrinkInventory
   def self.all_rows = new.call
 
+  def self.ordered_in_cents = OrderPosition.sum(:price_in_cents)
+  def self.settled_in_cents = settlement_positions_in_cents(:paid)
+  def self.unsettled_in_cents = settlement_positions_in_cents(:completed)
+
+  def self.settlement_positions_in_cents(state)
+    SettlementPosition.joins(:settlement).where(settlements: { aasm_state: state }).sum(:price_in_cents)
+  end
+  private_class_method :settlement_positions_in_cents
+
   def initialize
     @drinks = Drink.all
     @ordered_counts_by_drink_id = OrderPosition.group(:drink_id).sum(:amount)

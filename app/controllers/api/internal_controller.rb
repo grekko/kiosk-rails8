@@ -46,6 +46,12 @@ module Api
       }, status: :unprocessable_entity
     end
 
+    # An upload arrives as a file. A string would be taken for a signed blob id, "" would remove the attachment.
+    def upload_params(*fields, file:)
+      permitted = params.permit(*fields, file)
+      permitted[file].is_a?(ActionDispatch::Http::UploadedFile) ? permitted : permitted.except(file)
+    end
+
     def render_error(error, message, status)
       render json: { error: error, message: message }, status: status
     end

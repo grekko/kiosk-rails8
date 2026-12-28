@@ -2,6 +2,8 @@ require "test_helper"
 
 class Api::V1::SettlementsControllerTest < ActionDispatch::IntegrationTest
   include ApiHelpers
+  include QueryCountHelpers
+  include SolidQueueHelpers
 
   setup do
     @client = Client.create!(name: "Alice-#{SecureRandom.hex(4)}", email: "alice-#{SecureRandom.hex(4)}@example.com")
@@ -229,6 +231,60 @@ class Api::V1::SettlementsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "validation_failed", response.parsed_body["error"]
     assert_includes response.parsed_body["message"], "Only a completed or paid settlement can be emailed"
     assert_nil settlement.reload.email_sent_at
+  end
+
+  test "a draft is answered with its stored price, not one computed from today's drink price" do
+    settlement = create_settlement
+    settlement.positions.create!(drink: @drink, amount: 1)
+    @drink.update!(price_in_cents: 999)
+
+    get api_v1_settlement_path(settlement), headers: api_headers
+
+    payload = response.parsed_body["settlement"]
+    assert_equal 120, payload["price_in_cents"]
+    assert_equal [ false, false ], payload.values_at("emailable", "reopenable")
+  end
+
+  test "index runs the same number of queries for more completed settlements" do
+    add = -> { create_settlement.tap { it.positions.create!(drink: @drink, amount: 1) }.complete! }
+    add.call
+    few = count_queries { get api_v1_settlements_path, headers: api_headers }
+    3.times { add.call }
+
+    assert_equal few, count_queries { get api_v1_settlements_path, headers: api_headers }
+    assert_equal [ [ true, true ] ], response.parsed_body["settlements"].map { it.values_at("emailable", "reopenable") }.uniq
+  end
+
+  test "destroy deletes a draft with its positions and refuses every other settlement" do
+    settlement = create_settlement
+    settlement.positions.create!(drink: @drink, amount: 1)
+    delete api_v1_settlement_path(settlement), headers: api_headers
+    assert_response :no_content
+    assert_not Settlement.exists?(settlement.id)
+    assert_empty SettlementPosition.where(settlement_id: settlement.id)
+
+    completed = create_settlement.tap(&:complete!) # without positions, which would refuse by themselves
+    delete api_v1_settlement_path(completed), headers: api_headers
+    assert_response :unprocessable_entity
+    assert_equal "Only a draft settlement can be deleted", response.parsed_body["message"]
+    assert Settlement.exists?(completed.id)
+  end
+
+  test "a failed mail is shown and can be retried once" do
+    load_solid_queue_tables
+    settlement = create_settlement.tap(&:complete!)
+    fail_settlement_email(settlement)
+
+    get api_v1_settlements_path, headers: api_headers
+    assert_equal({ "error" => "RuntimeError", "message" => "Postmark is down" }, response.parsed_body["settlements"].sole["failed_email"])
+
+    post retry_email_api_v1_settlement_path(settlement), headers: api_headers
+    assert_response :success
+    assert_nil response.parsed_body["settlement"]["failed_email"]
+
+    post retry_email_api_v1_settlement_path(settlement), headers: api_headers
+    assert_response :unprocessable_entity
+    assert_equal "no_failed_email", response.parsed_body["error"]
   end
 
   private

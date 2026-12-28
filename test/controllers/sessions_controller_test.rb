@@ -1,6 +1,8 @@
 require "test_helper"
 
 class SessionsControllerTest < ActionDispatch::IntegrationTest
+  include RateLimitHelpers
+
   setup { @user = User.take }
 
   test "an admin page sends a visitor without a session to the login" do
@@ -20,9 +22,10 @@ class SessionsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "after 10 attempts in 3 minutes the right password is refused too" do
-    10.times { post session_path, params: { email_address: @user.email_address, password: "wrong" } }
-
-    post session_path, params: { email_address: @user.email_address, password: "password" }
+    with_rate_limit_counter(SessionsController) do
+      10.times { post session_path, params: { email_address: @user.email_address, password: "wrong" } }
+      post session_path, params: { email_address: @user.email_address, password: "password" }
+    end
 
     assert_redirected_to new_session_path
     assert_equal "Try again later.", flash[:alert]

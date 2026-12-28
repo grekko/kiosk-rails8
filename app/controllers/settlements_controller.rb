@@ -80,7 +80,7 @@ class SettlementsController < ApplicationController
   end
 
   def destroy
-    @settlement.destroy! if @settlement.draft?
+    @settlement.destroy
 
     redirect_to settlements_path
   end
