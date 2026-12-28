@@ -21,7 +21,25 @@ Portainer CE has no "re-pull image" toggle, so a changed `:latest` would never b
 
 ## Rollback
 
-Set `KIOSK_TAG` back to the prior SHA in `grekko.dsm/portainer-stacks/kiosk/.env`, commit, push. Portainer redeploys on its next poll. No rebuild: old tags stay in the registry. Deploying `main` again undoes a rollback.
+A rollback without a rebuild only reaches the images still in the registry: its [cleanup](../../grekko.dsm/portainer-stacks/docker-registry/README.md#what-it-keeps) keeps the newest 3 by default, plus what `:latest` points at and what a container runs. Older tags may be gone.
+
+1. Check that the tag is still there (the check `bin/deploy` makes; exit 0 means it exists). `<sha>` is the short SHA, as `git rev-parse --short` prints it: the full SHA answers "no such manifest" although the image exists.
+
+   ```sh
+   docker manifest inspect diskstation.tail9a6aa.ts.net:5005/kiosk:<sha> >/dev/null && echo there
+   curl -s https://diskstation.tail9a6aa.ts.net:5005/v2/kiosk/tags/list   # every tag
+   ```
+
+2. If it is there: set `KIOSK_TAG` to that SHA in `grekko.dsm/portainer-stacks/kiosk/.env`, commit, push. Portainer redeploys on its next poll. `bin/deploy` can't do this: it never replaces a newer pin with an older sha.
+3. If it is gone, rebuild it from its commit, with a clean checkout, then pin it as in step 2:
+
+   ```sh
+   DEPLOY_SHA=<sha> script/build
+   ```
+
+   `script/build` also pushes `:latest`, which then points at the old version.
+
+Deploying `main` again undoes a rollback. Versions before `1fd06a4` can't run on the current stack any more (it no longer has their secrets and settings), so don't roll back past it.
 
 ## Secrets
 
@@ -29,4 +47,4 @@ Every secret lives in `config/credentials.yml.enc`. The stack env holds only `RA
 
 ## Cleanup
 
-The registry accumulates tags. Prune old SHA tags from time to time, keeping the one the stack pins.
+The registry keeps every tag until someone runs the [cleanup](../../grekko.dsm/portainer-stacks/docker-registry/README.md#cleanup) in `grekko.dsm` by hand.
