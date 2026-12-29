@@ -38,6 +38,33 @@ class Api::V1::OrdersControllerTest < ActionDispatch::IntegrationTest
     assert_response :unprocessable_entity
   end
 
+  test "an update that names no field is refused and leaves the order as it is" do
+    @order.invoice.attach(io: StringIO.new("%PDF-1.4"), filename: "januar.pdf")
+
+    patch api_v1_order_path(@order), params: {}, headers: api_headers, as: :json
+
+    assert_response :bad_request
+    assert_equal "parameter_missing", response.parsed_body["error"]
+    assert_includes response.parsed_body["message"], "ordered_at or invoice"
+    assert @order.reload.invoice.attached?
+  end
+
+  test "an invoice that is no file or has no content refuses the whole update" do
+    @order.invoice.attach(io: StringIO.new("%PDF-1.4"), filename: "januar.pdf")
+    empty = Rack::Test::UploadedFile.new(StringIO.new(""), "application/octet-stream", original_filename: "empty.pdf")
+
+    [ { invoice: "" }, { invoice: "no-blob-id" }, { ordered_at: "2026-03-03", invoice: "" },
+      { ordered_at: "2026-03-03", invoice: "no-blob-id" }, { ordered_at: "2026-03-03", invoice: empty } ].each do |params|
+      patch api_v1_order_path(@order), params:, headers: api_headers
+      assert_response :bad_request, params.inspect
+      assert_equal "parameter_missing", response.parsed_body["error"]
+      assert_includes response.parsed_body["message"], "invoice"
+    end
+    @order.reload
+    assert_equal Date.new(2026, 1, 15), @order.ordered_at.to_date
+    assert_equal "%PDF-1.4", @order.invoice.download
+  end
+
   test "invoice answers the file, and a 404 when there is none" do
     get invoice_api_v1_order_path(@order), headers: api_headers
     assert_response :not_found

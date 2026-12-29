@@ -43,10 +43,22 @@ module Api
       }, status: :unprocessable_entity
     end
 
-    # An upload arrives as a file. A string would be taken for a signed blob id, "" would remove the attachment.
+    # An upload arrives as a file with content. A string would be taken for a signed blob id, "" would remove the
+    # attachment, and an empty file would replace a good one: all are refused, with the rest of the request.
     def upload_params(*fields, file:)
       permitted = params.permit(*fields, file)
-      permitted[file].is_a?(ActionDispatch::Http::UploadedFile) ? permitted : permitted.except(file)
+      if params.key?(file)
+        upload = permitted[file]
+        raise ActionController::ParameterMissing.new(file) unless upload.is_a?(ActionDispatch::Http::UploadedFile) && upload.size.positive?
+      end
+      permitted
+    end
+
+    # An update that names nothing to change would answer 200 and change nothing. A blank value is a change: it can clear a field.
+    def require_change(attributes, names)
+      raise ActionController::ParameterMissing.new(names) if attributes.empty?
+
+      attributes
     end
 
     # Always application/octet-stream: bin/kiosk-api accepts one content type per command, and a file may have any.

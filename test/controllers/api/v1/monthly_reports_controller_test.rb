@@ -109,14 +109,39 @@ class Api::V1::MonthlyReportsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "an image that is no file, or no field at all, leaves the report as it is" do
+  test "an update that names no field is refused and leaves the report as it is" do
     @draft.image.attach(io: StringIO.new("%PDF-1.4"), filename: "january.pdf")
 
-    [ {}, { image: "" }, { image: "no-blob-id" } ].each do |params|
-      patch api_v1_monthly_report_path(@draft), params:, headers: api_headers, as: :json
-      assert_response :success, params.inspect
-    end
+    patch api_v1_monthly_report_path(@draft), params: {}, headers: api_headers, as: :json
+
+    assert_response :bad_request
+    assert_equal "parameter_missing", response.parsed_body["error"]
+    assert_includes response.parsed_body["message"], "title, description or image"
     assert MonthlyReport.find(@draft.id).image.attached?
+  end
+
+  test "an image that is no file or has no content refuses the whole update" do
+    @draft.image.attach(io: StringIO.new("%PDF-1.4"), filename: "january.pdf")
+
+    [ { image: "" }, { image: "no-blob-id" }, { title: "New", image: "" }, { title: "New", image: "no-blob-id" },
+      { title: "New", image: upload("") } ].each do |params|
+      patch api_v1_monthly_report_path(@draft), params:, headers: api_headers
+      assert_response :bad_request, params.inspect
+      assert_equal "parameter_missing", response.parsed_body["error"]
+      assert_includes response.parsed_body["message"], "image"
+    end
+    @draft.reload
+    assert_equal "January", @draft.title
+    assert_equal "%PDF-1.4", @draft.image.download
+  end
+
+  test "update clears the description with a blank one" do
+    @draft.update!(description: "Tally sheet")
+
+    patch api_v1_monthly_report_path(@draft), params: { description: "" }, headers: api_headers, as: :json
+
+    assert_response :success
+    assert_predicate @draft.reload.description, :blank?
   end
 
   test "image answers the file, and a 404 when there is none" do
