@@ -85,7 +85,8 @@ with **flat** fields (`title`, `description`, `image`; `ordered_at`, `invoice`),
 not under `monthly_report` or `order`, because that is how `bin/kiosk-api` sends
 a file. It sends the file under a fixed name (`report`, `invoice.pdf`), so the
 original file name is lost. The content type is read from the content. Only a
-file is taken: a string in its place is ignored.
+file with content is taken: a string, an empty value or an empty file in its place
+is a `400` / `parameter_missing` for the whole request, so nothing is changed.
 
 ### Errors
 
@@ -316,8 +317,8 @@ attached. `bin/kiosk-api order-invoice 5 --output invoice.pdf` saves it.
 ### `POST /api/v1/orders`, `PATCH /api/v1/orders/:id`
 
 Flat fields `ordered_at` and `invoice` (see "Uploads"); a new invoice replaces
-the old one. Answers `{"order": {…}}`. An update that names neither field (an
-`invoice` that is no file counts as none) is a `400` / `parameter_missing`.
+the old one. Answers `{"order": {…}}`. An update that names neither field is a
+`400` / `parameter_missing`.
 
 ### `POST /api/v1/orders/:order_id/positions`, `PATCH /api/v1/order_positions/:id`
 

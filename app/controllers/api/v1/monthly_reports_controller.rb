@@ -20,7 +20,7 @@ class Api::V1::MonthlyReportsController < Api::InternalController
   end
 
   def update
-    @monthly_report.update!(require_change(monthly_report_params))
+    @monthly_report.update!(require_change(monthly_report_params, "title, description or image"))
 
     render_monthly_report
   end

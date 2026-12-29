@@ -11,7 +11,7 @@ class Api::V1::OrdersController < Api::InternalController
 
   def update
     order = Order.find(params.expect(:id))
-    order.update!(require_change(order_params))
+    order.update!(require_change(order_params, "ordered_at or invoice"))
 
     render_order(order)
   end
