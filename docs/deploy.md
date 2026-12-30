@@ -4,14 +4,18 @@ Kiosk follows the rails-nas-app Blueprint (ADR 0005): the image is built on the 
 
 ## `bin/deploy`
 
+Both `bin/deploy` and `script/build` only name the app and start the Blueprint's scripts (`~/.claude/skills/rails-nas-app/bin/`); changes go there.
+
 Run on the Mac, from a clean checkout of `main`, with `grekko.dsm` on `main` as a sibling directory. It
 
 1. reads `HEAD` once: that sha is the one built and pinned, even if `HEAD` moves meanwhile,
-2. waits for the newest `ci.yml` run on that commit and refuses one that did not succeed (`DEPLOY_IGNORE_CI=1` skips the gate),
-3. builds and pushes `kiosk:<sha>` and `kiosk:latest` with `script/build` unless the registry has the tag already,
+2. waits for the newest `ci.yml` run on that commit and refuses one that did not succeed (`DEPLOY_IGNORE_CI=1` skips the gate). A `gh` that fails is waited for like a running CI, for up to 20 minutes, then refused. A commit with no CI run at all is still deployed after a minute, with a warning,
+3. builds and pushes `kiosk:<sha>` and `kiosk:latest` with `script/build` unless the registry has the tag already; no answer from the registry within 15 seconds stops the deploy,
 4. pins `KIOSK_TAG=<sha>` in `grekko.dsm/portainer-stacks/kiosk/.env` under a lock shared by every app's deploy, and pushes it; a newer pin is never replaced by an older sha.
 
 `script/build` builds from a `git archive` of the commit, not the working tree, for `linux/amd64`, with `RUBY_VERSION` from `.ruby-version`, `GIT_SHA` (Sentry's release) and the label `org.opencontainers.image.source`, which `nas-status kiosk` compares with `main`.
+
+`script/build --no-push` instead builds the working tree as `kiosk:local` on this Mac and pushes nothing.
 
 A deploy is done when `~/.claude/skills/rails-nas-app/nas-status kiosk` exits 0.
 

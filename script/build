@@ -1,38 +1,8 @@
 #!/bin/sh
-# Builds the linux/amd64 image and pushes it to the NAS registry over the tailnet.
-# Builds from a copy of the commit, not the checkout: other sessions share it, and the tag must name the code inside.
-set -e
-
-REGISTRY="diskstation.tail9a6aa.ts.net:5005"
+# Runs the rails-nas-app Blueprint's bin/build in place, from the app's folder: change it there, never here (catch-up
+# keeps this file current). Set RAILS_NAS_APP to the skill's folder on a machine without ~/.claude/skills.
 IMAGE="kiosk"
-SHA="${DEPLOY_SHA:-$(git rev-parse --short HEAD)}" # bin/deploy names the sha it will pin
-
-if ! git diff --quiet HEAD; then
-  echo "Working tree dirty — commit before building." >&2
-  exit 1
-fi
-
-CONTEXT="$(mktemp -d)"
-trap 'rm -rf "$CONTEXT"' EXIT
-# Through a file, not a pipe: sh would miss a failing git archive, and tar exits 0 on empty input.
-git archive -o "$CONTEXT/commit.tar" "$SHA"
-tar -x -f "$CONTEXT/commit.tar" -C "$CONTEXT"
-rm "$CONTEXT/commit.tar"
-
-# .ruby-version is the app's one Ruby version (ruby-4.0.10 → 4.0.10); never fall back to the Dockerfile default.
-RUBY="$(sed 's/^ruby-//' "$CONTEXT/.ruby-version" 2>/dev/null || true)"
-if [ -z "$RUBY" ]; then
-  echo "No Ruby version in .ruby-version at $SHA." >&2
-  exit 1
-fi
-
-# The repo the image comes from, for nas-status's image-versus-main check (git@github.com:o/r.git → https://github.com/o/r)
-SOURCE="$(git remote get-url origin 2>/dev/null | sed -E 's#^git@github\.com:#https://github.com/#; s#\.git$##')"
-
-docker build --platform linux/amd64 --build-arg "RUBY_VERSION=$RUBY" --build-arg "GIT_SHA=$SHA" \
-  --label "org.opencontainers.image.source=$SOURCE" -t "$REGISTRY/$IMAGE:$SHA" -t "$REGISTRY/$IMAGE:latest" "$CONTEXT"
-docker image push "$REGISTRY/$IMAGE:$SHA"
-docker image push "$REGISTRY/$IMAGE:latest"
-
-echo
-echo "Pushed $REGISTRY/$IMAGE:$SHA"
+RAILS_NAS_APP="$(cd "${RAILS_NAS_APP:-$HOME/.claude/skills/rails-nas-app}" >/dev/null 2>&1 && pwd)"
+export IMAGE RAILS_NAS_APP
+[ -n "$RAILS_NAS_APP" ] && [ -x "$RAILS_NAS_APP/bin/build" ] || { echo "$0 runs the rails-nas-app Blueprint's bin/build, which this machine lacks (no Claude skills here): set RAILS_NAS_APP to the skill's folder." >&2; exit 1; }
+cd "$(dirname "$0")/.." && exec "$RAILS_NAS_APP/bin/build" "$@"
