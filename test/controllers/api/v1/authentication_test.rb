@@ -15,6 +15,7 @@ class Api::V1::AuthenticationTest < ActionDispatch::IntegrationTest
       assert_response :too_many_requests
       assert_empty response.body
 
+      # A wrong token: 429 and not 401, because the limit runs before the token check.
       get api_v1_drinks_path, headers: api_headers(ApiHelpers::API_TOKEN.succ)
       assert_response :too_many_requests
     end
