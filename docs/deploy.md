@@ -4,10 +4,12 @@ Kiosk follows the rails-nas-app Blueprint (ADR 0005): the image is built on the 
 
 ## `bin/deploy`
 
+Both `bin/deploy` and `script/build` only name the app and start the Blueprint's scripts (`~/.claude/skills/rails-nas-app/bin/`); changes go there.
+
 Run on the Mac, from a clean checkout of `main`, with `grekko.dsm` on `main` as a sibling directory. It
 
 1. reads `HEAD` once: that sha is the one built and pinned, even if `HEAD` moves meanwhile,
-2. waits for the newest `ci.yml` run on that commit and refuses one that did not succeed (`DEPLOY_IGNORE_CI=1` skips the gate),
+2. waits for the newest `ci.yml` run on that commit and refuses one that did not succeed (`DEPLOY_IGNORE_CI=1` skips the gate). A `gh` that fails is waited for like a running CI, for up to 20 minutes, then refused. A commit with no CI run at all is still deployed after a minute, with a warning,
 3. builds and pushes `kiosk:<sha>` and `kiosk:latest` with `script/build` unless the registry has the tag already,
 4. pins `KIOSK_TAG=<sha>` in `grekko.dsm/portainer-stacks/kiosk/.env` under a lock shared by every app's deploy, and pushes it; a newer pin is never replaced by an older sha.
 

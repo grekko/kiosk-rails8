@@ -28,7 +28,7 @@ FROM base AS build
 RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     --mount=type=cache,target=/var/lib/apt,sharing=locked \
     apt-get update -qq && \
-    apt-get install --no-install-recommends -y build-essential git libyaml-dev pkg-config
+    apt-get install --no-install-recommends -y build-essential git libssl-dev libyaml-dev pkg-config
 
 COPY Gemfile Gemfile.lock ./
 RUN bundle install && \
