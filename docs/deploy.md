@@ -27,11 +27,10 @@ Portainer CE has no "re-pull image" toggle, so a changed `:latest` would never b
 
 A rollback without a rebuild only reaches the images still in the registry: its [cleanup](../../grekko.dsm/portainer-stacks/docker-registry/README.md#what-it-keeps) keeps the newest 3 by default, plus what `:latest` points at and what a container runs. Older tags may be gone.
 
-1. Check that the tag is still there (the check `bin/deploy` makes; exit 0 means it exists). `<sha>` is the short SHA, as `git rev-parse --short` prints it: the full SHA answers "no such manifest" although the image exists.
+1. Check that the tag is still there (the check `bin/deploy` makes; exit 0 means it exists). `<sha>` is the short SHA, as `git rev-parse --short` prints it: the full SHA answers "no such manifest" although the image exists. The store needs a login, and this check uses the one Docker saved on this Mac. Without it the check fails as if the tag were missing, and `bin/deploy` fails at the push with "no basic auth credentials": run `portainer-stacks/docker-registry/set-login.sh mac` in `grekko.dsm` (see its README, "Login"). Without the store's tag list, find an older SHA in the pins' history: `git log -p -- portainer-stacks/kiosk/.env` in `grekko.dsm`.
 
    ```sh
    docker manifest inspect diskstation.tail9a6aa.ts.net:5005/kiosk:<sha> >/dev/null && echo there
-   curl -s https://diskstation.tail9a6aa.ts.net:5005/v2/kiosk/tags/list   # every tag
    ```
 
 2. If it is there: set `KIOSK_TAG` to that SHA in `grekko.dsm/portainer-stacks/kiosk/.env`, commit, push. Portainer redeploys on its next poll. `bin/deploy` can't do this: it never replaces a newer pin with an older sha.
